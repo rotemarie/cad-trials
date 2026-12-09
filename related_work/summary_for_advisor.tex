@@ -1,0 +1,113 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{setspace}
+\usepackage[hidelinks]{hyperref}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\setlist[enumerate]{leftmargin=*}
+\bibliographystyle{plainnat}
+\onehalfspacing
+\setlength{\parskip}{0.4em}
+\setlength{\parindent}{0pt}
+
+\title{\vspace{-1.5em}Hand Sketch to Parametric 2D CAD\\\large Research summary and proposal}
+\author{Rotem Arie \\ \small Advisor: Andrei Sharf}
+\date{\small Ben-Gurion University of the Negev, Department of Mechanical Engineering \\ \today}
+
+\begin{document}
+\maketitle
+\vspace{-1em}
+
+\section*{Research question}
+
+Given a freehand sketch of a mechanical part, can a model produce a valid,
+\emph{constrained} 2D CAD sketch -- lines, arcs and circles tied together by
+geometric constraints such as parallelism, tangency and coincidence -- that
+reproduces the drawn geometry, without reconstructing a 3D model at any
+stage? Lifting a sketch to 3D is deliberately treated as a separate, later
+problem.
+
+\section*{Why not go through an existing 3D method and project back to 2D}
+
+An obvious alternative is to reuse an existing sketch-to-3D system
+\citep{li2020sketch2cad,li2022free2cad,qin2025drawing2cad} and extract a 2D
+profile from its output afterward. Three reasons we do not:
+
+\begin{enumerate}
+  \item \textbf{Unnecessary ambiguity.} Everything needed to answer the 2D
+  question is already in the 2D input. Reconstructing 3D first means
+  resolving depth and occlusion that the 2D question never required an
+  answer to -- any error there can only degrade the 2D result.
+  \item \textbf{A projected profile is not a CAD sketch.} Sketch-to-3D
+  systems output an extrusion sequence, not a constraint graph. A profile
+  extracted from one has no parallelism, tangency or dimension constraints
+  attached -- exactly what makes a CAD sketch editable.
+  \item \textbf{Data.} Paired (sketch, constrained 2D sketch) data already
+  exists at scale \citep{seff2020sketchgraphs,manda2021cadsketchnet}; 3D
+  reconstruction ground truth does not.
+\end{enumerate}
+
+\section*{Proposed pipeline}
+
+\textbf{Stage 1 -- sketch vectorization (adapted from existing work).} Clean
+a rough sketch into precise vector primitives using
+\citet{yan2024deepsketchvec}'s Deep Sketch Vectorization (SIGGRAPH 2024).
+Its released model is trained on consumer doodles, so we first run it
+unchanged on the real hand-drawn sketches of \citet{manda2021cadsketchnet}
+and catalogue its failure modes. We then fine-tune it on synthetic pairs:
+rough sketches rendered from CAD models, paired with clean drawings of the
+same models. Finally, we repeat the catalogue on the real sketches. No public
+data pairs a real hand-drawn sketch with a clean one, and SketchCleanNet and
+SketchCleanGAN \citep{manda2022sketchcleannet,kosalaraman2024sketchcleangan}
+likewise train on computer-generated rather than hand-drawn inputs.
+
+\textbf{Stage 2 -- cadification (open, the central contribution).} Convert
+the vectorized drawing into a constrained 2D CAD sketch: typed primitives
+plus their geometric constraints, following the representation of
+\citet{seff2020sketchgraphs,seff2022vitruvion,para2021sketchgen}. No
+existing method conditions this kind of generation on a real vectorized
+drawing rather than generating or auto-constraining unconditionally -- that
+conditioning is the central new contribution, and the exact mechanism
+connecting Stage~1's output to Stage~2 is still an open design question,
+not yet settled.
+
+\section*{Where things stand}
+
+\begin{itemize}
+  \item \textbf{Stage 1 is running on real data.} Deep Sketch Vectorization
+  is installed and verified on the BGU cluster and produces clean,
+  accurate vector output from a genuine rough pencil sketch on the first
+  real attempt (Figure~\ref{fig:result}).
+  \item \textbf{Real sketch data identified and verified.}
+  \citet{manda2021cadsketchnet} (801 real hand-drawn mechanical sketches, one
+  per CAD model) and SketchCleanNet (hand-traced clean references of the same
+  models) were downloaded and inspected directly. Neither release maps a
+  hand-drawn sketch to its clean version, so the real sketches are used for
+  testing and training uses synthetic pairs.
+  \item \textbf{Stage 2 is not yet built.} This is the open, central piece
+  of the proposal.
+\end{itemize}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.42\textwidth]{../cad-trials/envs/assets/deepsketch_rocket_input.png}
+  \hspace{0.5cm}
+  \includegraphics[width=0.42\textwidth]{../cad-trials/envs/assets/deepsketch_rocket_final.png}
+  \caption{Stage 1, real result. Left: rough pencil input. Right: clean
+  vector output, first attempt, no cherry-picking.}
+  \label{fig:result}
+\end{figure}
+
+\section*{Full related work}
+
+A complete three-part survey (sketch-to-vector, sketch-to-CAD, sketch
+beautification/stylization) is written up separately and available on
+request; this summary includes only what is load-bearing for the proposal
+above.
+
+\bibliography{references}
+
+\end{document}

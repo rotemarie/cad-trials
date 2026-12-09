@@ -1,0 +1,99 @@
+\chapter{Related Work}
+
+This chapter surveys work relevant to turning a freehand, geometric sketch of
+a mechanical part into a precise, parametric two-dimensional CAD sketch. We
+organize it into three areas: sketch-to-vector cleanup, sketch-to-CAD
+reconstruction (which has so far targeted 3D), and sketch beautification and
+stylization.
+
+\section{Sketch to Vector}
+
+Converting a raster sketch into precise vector primitives is a prerequisite
+for any downstream CAD processing, since CAD representations are inherently
+vector-based. \citet{yan2020benchmarksketchcleanup} introduced the first
+benchmark for rough sketch cleanup, motivating learning-based approaches to
+the problem. Building on this line of work, \citet{yan2024deepsketchvec}
+propose \emph{Deep Sketch Vectorization}, which frames vectorization as
+implicit surface extraction: a distance field is predicted from the raster
+input and dual contouring recovers vector primitives, avoiding the
+recurrent, stroke-by-stroke drawing policies used in earlier approaches such
+as \citet{mo2021virtualsketching}. \citet{swiftsketch2025} instead pose
+vectorization as a diffusion process directly in stroke-coordinate space,
+denoising a Gaussian initialization into a vector sketch conditioned on an
+input image. We adopt \citet{yan2024deepsketchvec} as the front end of our
+pipeline, since its released code and checkpoints make it directly usable,
+and because its separation of cleanup from vectorization matches our
+two-stage pipeline (sketch $\to$ vector $\to$ CAD).
+
+\section{Sketch to CAD}
+
+A substantial body of work converts a sketch into a CAD model, but almost
+all of it targets \emph{three-dimensional} reconstruction, not a standalone
+two-dimensional parametric sketch. \citet{li2020sketch2cad} introduced
+Sketch2CAD, an interactive system that classifies the CAD operation implied
+by a new sketch stroke in the context of a partially-built 3D model, then
+estimates that operation's parameters via segmentation and optimization.
+\citet{li2022free2cad} generalize this to a fully automatic setting,
+Free2CAD, which parses a complete freehand drawing into an ordered sequence
+of CAD extrusion commands using a sequence-to-sequence Transformer.
+\citet{qin2025drawing2cad} take vector engineering drawings (not freehand
+sketches) as input and predict a CAD operation sequence with a dual-decoder
+Transformer, reporting that vector input outperforms raster input across
+every metric they measure. Separately, \citet{yang2023sketch2cadscript}
+describe a different system that is also named Sketch2CAD (also circulated
+as ``Sketch2CADScript''); it predicts a 3D scene descriptor of simple
+parametric primitives from a single architectural wireframe sketch via a
+visual transformer. We flag this naming collision explicitly since it is
+easy to conflate with \citet{li2020sketch2cad} when searching the
+literature.
+
+On the generative side, \citet{wu2021deepcad} introduced DeepCAD, which
+established the sketch-and-extrude command sequence as a learned
+representation and remains a standard baseline dataset. For the sketch
+itself, \citet{seff2020sketchgraphs} released SketchGraphs, a large corpus
+of real parametric 2D CAD sketches with their constraint graphs, and
+\citet{para2021sketchgen} and \citet{seff2022vitruvion} each propose
+generative models over this same constrained-sketch representation
+(primitives plus geometric constraints such as parallelism and
+coincidence), though neither is conditioned on an external sketch as input.
+\citet{xu2022skexgen} and \citet{chereddy2025sketchdnn} propose alternative
+generative formulations for CAD sketches and construction sequences, the
+latter via a joint continuous-discrete diffusion process over primitive
+parameters and types. \citet{manda2021cadsketchnet} is not a generative
+method but a retrieval dataset: it pairs both computer-generated and real
+hand-drawn sketches of mechanical parts with their source CAD models,
+originally for sketch-based 3D model retrieval; we repurpose its hand-drawn
+split as real training data for sketch cleanup in the mechanical domain,
+discussed further in Chapter~\ref{ch:proposal}.
+
+None of the above directly addresses our target problem: producing a
+precise, constrained 2D CAD sketch directly from a freehand drawing, without
+an intermediate 3D reconstruction step.
+
+\section{Beautification and Stylization}
+
+A related but distinct line of work takes a freehand sketch and produces a
+cleaner or more regular \emph{sketch}, without targeting a CAD
+representation at all. \citet{yu2023sketchbeautification} propose a
+divide-and-combine framework that segments a freehand sketch of a man-made
+object into semantic parts, beautifies each part's geometry, and then
+refines the overall structure to remove gaps and overlaps.
+\citet{kosalaraman2024sketchcleangan} train a conditional GAN,
+SketchCleanGAN, to correct ``defective'' query sketches of mechanical parts
+into defect-free ones, explicitly to improve downstream CAD retrieval, and
+train on the same CADSketchNet sketches we use. These methods demonstrate
+that sketch quality can be learned and corrected directly in sketch space;
+our pipeline instead pushes correction one step further, into a
+CAD-constrained representation, rather than stopping at a cleaner sketch.
+
+\section{Summary and Positioning}
+
+The literature splits cleanly into two groups: methods that vectorize or
+beautify a sketch but stop short of CAD (Sections~3.1 and~3.3), and methods
+that reconstruct a full 3D CAD model from a sketch (Section~3.2), with the
+2D parametric sketch treated only as an internal, unconditioned generative
+target rather than something produced directly from a drawing. This leaves
+the two-dimensional case -- producing a precise, constrained CAD sketch
+directly from a freehand drawing -- unaddressed by any single existing
+method, which motivates the approach proposed in
+Chapter~\ref{ch:proposal}.

@@ -1,0 +1,281 @@
+<title>Sketch to CAD Status</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:ital,wght@0,400;0,600;0,700;1,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  /* design plan
+     color: warm paper ground (family-consistent with the other pages in this
+     research thread), deep indigo accent (distinct from the cold-blue and
+     green accents already used on sibling pages), muted status colors for
+     working / verified / not-started.
+     type: IBM Plex Serif (display) + IBM Plex Sans (body) + IBM Plex Mono
+     (eyebrows, labels, status chips) -- same family voice as the rest of
+     this research thread's artifacts.
+     layout: single-column document, generous measure, a 3-up status strip
+     for the framework pieces, a real before/after image pair for the one
+     working result. */
+  :root {
+    --paper: #f5f3ee; --panel: #ffffff; --panel-2: #faf8f3;
+    --ink: #1c1f26; --graphite: #5c6170; --faint: #8d92a0;
+    --line: #ddd9ce; --line-soft: #ebe8e0;
+    --accent: #35467d; --accent-soft: #e8ebf3;
+    --good: #2f8f5b; --good-soft: #e3f2e9;
+    --warn: #b8860b; --warn-soft: #f5ecd6;
+    --pending: #8a8f99; --pending-soft: #ececec;
+    --measure: 42rem;
+    color-scheme: light;
+  }
+  :root:not([data-theme="light"]) {
+    @media (prefers-color-scheme: dark) {
+      --paper: #14161b; --panel: #1b1e25; --panel-2: #20232b;
+      --ink: #e8e8ec; --graphite: #a5a9b4; --faint: #6d7280;
+      --line: #2c2f38; --line-soft: #262930;
+      --accent: #8c9eea; --accent-soft: #232942;
+      --good: #55b982; --good-soft: #1c2c23;
+      --warn: #d8ac4e; --warn-soft: #332b17;
+      --pending: #868a93; --pending-soft: #24262b;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #14161b; --panel: #1b1e25; --panel-2: #20232b;
+    --ink: #e8e8ec; --graphite: #a5a9b4; --faint: #6d7280;
+    --line: #2c2f38; --line-soft: #262930;
+    --accent: #8c9eea; --accent-soft: #232942;
+    --good: #55b982; --good-soft: #1c2c23;
+    --warn: #d8ac4e; --warn-soft: #332b17;
+    --pending: #868a93; --pending-soft: #24262b;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+    font-family: "IBM Plex Sans", system-ui, sans-serif; font-size: 16px; line-height: 1.6;
+    -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: calc(var(--measure) + 6rem); margin: 0 auto;
+    padding-block: 3.4rem 5rem;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  h1, h2, h3 { font-family: "IBM Plex Serif", Georgia, serif; text-wrap: balance; margin: 0; }
+  h1 { font-size: clamp(1.8rem, 5vw, 2.5rem); line-height: 1.1; font-weight: 700; letter-spacing: -.01em; }
+  h2 { font-size: 1.4rem; font-weight: 600; margin: 0 0 1rem; }
+  h3 { font-size: 1rem; font-weight: 600; }
+  p { margin: 0 0 1rem; max-width: var(--measure); color: var(--graphite); }
+  a { color: var(--accent); }
+  strong { font-weight: 600; color: var(--ink); }
+  .eyebrow { font-family: "IBM Plex Mono", monospace; font-size: .72rem; font-weight: 500; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--graphite); display: block; margin-bottom: .5rem; }
+  .lede { font-size: 1.1rem; color: var(--graphite); max-width: var(--measure); }
+  section { margin-top: 3rem; }
+  section > h2 { border-bottom: 2px solid var(--ink); padding-bottom: .7rem; margin-bottom: 1.2rem; }
+
+  /* framework strip */
+  .framework { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line);
+    border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+  @media (max-width: 40rem) { .framework { grid-template-columns: 1fr; } }
+  .fw-card { background: var(--panel); padding: 1.1rem 1.2rem; display: flex; flex-direction: column; gap: .5rem; }
+  .fw-num { font-family: "IBM Plex Mono", monospace; font-size: .7rem; color: var(--faint); }
+  .fw-title { font-weight: 600; font-size: .95rem; }
+  .fw-desc { font-size: .84rem; color: var(--graphite); margin: 0; }
+  .status { display: inline-flex; align-items: center; gap: .4rem; font-family: "IBM Plex Mono", monospace;
+    font-size: .68rem; font-weight: 500; padding: .25rem .55rem; border-radius: 3px; width: fit-content; }
+  .status.working { background: var(--good-soft); color: var(--good); }
+  .status.verified { background: var(--warn-soft); color: var(--warn); }
+  .status.pending { background: var(--pending-soft); color: var(--pending); }
+
+  /* results */
+  .result-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.2rem; }
+  @media (max-width: 36rem) { .result-pair { grid-template-columns: 1fr; } }
+  .result-fig { margin: 0; }
+  .result-fig img { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--panel); }
+  .result-fig figcaption { font-family: "IBM Plex Mono", monospace; font-size: .68rem; letter-spacing: .06em;
+    text-transform: uppercase; color: var(--faint); margin-top: .5rem; text-align: center; }
+  .result-note { background: var(--good-soft); border: 1px solid var(--good); border-left: 3px solid var(--good);
+    border-radius: 0 4px 4px 0; padding: 1rem 1.2rem; margin-top: 1.2rem; }
+  .result-note p { color: var(--ink); margin: 0; font-size: .9rem; }
+
+  /* plain lists */
+  ul.plain { padding-left: 1.2rem; margin: 0 0 1rem; max-width: var(--measure); }
+  ul.plain li { margin-bottom: .55rem; color: var(--graphite); font-size: .92rem; }
+  ul.plain li strong { color: var(--ink); }
+
+  /* dead ends */
+  .deadend { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: .9rem 1.1rem;
+    margin-bottom: .6rem; }
+  .deadend-title { font-weight: 600; font-size: .88rem; margin-bottom: .25rem; }
+  .deadend-why { font-size: .83rem; color: var(--graphite); margin: 0; }
+
+  /* dataset pair + method figure */
+  .pair-fig { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; }
+  @media (max-width: 36rem) { .pair-fig { grid-template-columns: 1fr; } }
+  .pair-fig figure { margin: 0; }
+  .pair-fig img { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+  .pair-fig figcaption { font-family: "IBM Plex Mono", monospace; font-size: .68rem; letter-spacing: .06em;
+    text-transform: uppercase; color: var(--faint); margin-top: .5rem; text-align: center; }
+  .method-fig { margin: 1rem 0 0; }
+  .method-fig img { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+  .ruled-out { background: var(--pending-soft); border: 1px solid var(--line); border-radius: 4px; padding: .9rem 1.1rem; margin-top: .8rem; }
+  .ruled-out p { margin: 0; font-size: .85rem; color: var(--graphite); }
+
+  /* refs table */
+  .tbl-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; }
+  table { border-collapse: collapse; width: 100%; font-size: .82rem; min-width: 34rem; }
+  th, td { text-align: left; padding: .55rem .75rem; border-top: 1px solid var(--line-soft); vertical-align: top; }
+  thead th { border-top: 0; font-family: "IBM Plex Mono", monospace; font-size: .64rem; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--graphite); background: var(--panel-2); font-weight: 500; }
+  td.venue { color: var(--faint); font-family: "IBM Plex Mono", monospace; font-size: .76rem; white-space: nowrap; }
+
+  footer { margin-top: 3.4rem; padding-top: 1.1rem; border-top: 1px solid var(--line); font-size: .8rem; color: var(--faint); }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="eyebrow">cad-trials &middot; thesis status &middot; 2026-11-18</span>
+    <h1>Freehand geometric sketch &rarr; parametric CAD</h1>
+    <p class="lede">Take a rough, hand-drawn geometric sketch of a mechanical part and turn it into a real, editable parametric CAD model &mdash; a combination nobody has built yet. Three pieces, one working end to end so far.</p>
+  </header>
+
+  <section>
+    <h2>The framework</h2>
+    <div class="framework">
+      <div class="fw-card">
+        <span class="fw-num">01 &middot; front-end</span>
+        <span class="fw-title">Sketch cleanup</span>
+        <p class="fw-desc">Rough freehand sketch &rarr; clean, precise vector line drawing. <a href="https://github.com/Nauhcnay/Deep-Sketch-Vectorization" target="_blank" rel="noopener">Deep Sketch Vectorization</a>, SIGGRAPH 2024.</p>
+        <span class="status working">&#9679; working</span>
+      </div>
+      <div class="fw-card">
+        <span class="fw-num">02 &middot; backbone</span>
+        <span class="fw-title">Drawing2CAD</span>
+        <p class="fw-desc">Clean vector drawing &rarr; predicted CAD operation sequence, executed into a real 3D model. ACM Multimedia 2025.</p>
+        <span class="status verified">&#9679; verified, not trained</span>
+      </div>
+      <div class="fw-card">
+        <span class="fw-num">03 &middot; training fix</span>
+        <span class="fw-title">GIFT</span>
+        <p class="fw-desc">Bootstrapping so Drawing2CAD learns from several valid answers per sketch, not one rigid target. ICML 2026.</p>
+        <span class="status pending">&#9679; not started</span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Working result &mdash; the front-end</h2>
+    <p>A real rough pencil sketch, run through the sketch-cleanup stage on the BGU cluster. No cherry-picking &mdash; this is the first successful run, first try, once the environment was actually working.</p>
+    <div class="result-pair">
+      <figure class="result-fig">
+        <img src="rocket_input.png" alt="A rough pencil sketch of a toy rocket, hand-shaded">
+        <figcaption>Input &mdash; rough pencil sketch</figcaption>
+      </figure>
+      <figure class="result-fig">
+        <img src="rocket_final.png" alt="The same rocket as a clean precise vector line drawing">
+        <figcaption>Output &mdash; clean vector lines</figcaption>
+      </figure>
+    </div>
+    <div class="result-note">
+      <p>Nose cone, circular window, body panel lines, fin, and the jagged flame trail are all faithfully preserved from the rough sketch into clean, precise lines &mdash; confirming the front-end stage genuinely works before building anything on top of it.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>What's still needed</h2>
+    <ul class="plain">
+      <li><strong>Training pairs for the adapted Drawing2CAD.</strong> It currently trains on (CAD model, clean exported SVG) pairs, never on rough sketches. Need: CAD &rarr; clean SVG &rarr; roughened into a freehand-looking sketch &rarr; front-end &rarr; realistic noisy vector drawing, paired with the known ground-truth CAD. The roughening step isn't built yet &mdash; candidate: Liao et al.'s freehand mechanical-sketch generator (ACM MM 2024).</li>
+      <li><strong>Retrain Drawing2CAD</strong> on that noisier input distribution.</li>
+      <li><strong>Implement GIFT's two mechanisms</strong> on top of that training loop &mdash; soft-rejection sampling and failure-driven augmentation.</li>
+      <li><strong>Evaluate on OpenSketch</strong> &mdash; real freehand multi-view sketches with registered 3D ground truth, matching Drawing2CAD's own multi-view input assumption.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Closing the mechanical-domain gap</h2>
+    <p>The front-end's pretrained checkpoint only knows QuickDraw-style consumer doodles (cats, trucks, creatures) &mdash; the rocket example worked, but that's luck, not domain match. These two linked datasets give real, already-collected <strong>(rough mechanical sketch, clean mechanical sketch)</strong> pairs, no generation step required:</p>
+    <div class="pair-fig">
+      <figure>
+        <img src="cadsketchnet_compgen.png" alt="Fifteen computer-generated line-art sketches of mechanical parts: gears, bearings, motors, springs, fans">
+        <figcaption>CADSketchNet Dataset-A &middot; 58,696 generated</figcaption>
+      </figure>
+      <figure>
+        <img src="cadsketchnet_handdrawn.png" alt="Nine real hand-drawn sketches of mechanical parts: a hex nut, pipe elbows, a flask, brackets">
+        <figcaption>CADSketchNet Dataset-B &middot; 801 real hand-drawn</figcaption>
+      </figure>
+    </div>
+    <p style="margin-top:1rem;">Dataset-B's 801 real sketches were drawn by ~50 people with actual CAD/engineering-drawing experience, each paired with its real CAD ground truth. <strong>SketchCleanNet</strong> (same lab) adds hand-traced clean versions of every one of those same CAD models &mdash; together, a direct (rough, clean) pair in exactly the target domain, usable to fine-tune the front-end away from consumer doodles.</p>
+
+    <h3 style="margin-top:1.6rem;">What the pairing actually is &mdash; verified by downloading both</h3>
+    <p>Both archives were downloaded and extracted directly rather than taken on faith from documentation. Dataset-B stores files per-category (<code>Nuts/001_1.png</code>); SketchCleanNet's ground truth stores files as a flat, globally numbered set (<code>88.png</code>) with no category info. <strong>No index or mapping file exists in either archive</strong> &mdash; the two numbering schemes don't correspond directly, so pairing a specific rough sketch to its specific clean counterpart isn't possible from the downloaded data alone yet.</p>
+    <div class="pair-fig">
+      <figure>
+        <img src="cadsketchnet_b_rough.png" alt="A real hand-drawn sketch of a hex nut, from CADSketchNet Dataset-B">
+        <figcaption>Dataset-B &middot; real hand-drawn (a nut)</figcaption>
+      </figure>
+      <figure>
+        <img src="sketchcleannet_gt.png" alt="A hand-traced clean sketch of a bolt with a hex socket head, from SketchCleanNet">
+        <figcaption>SketchCleanNet &middot; hand-traced clean (a bolt)</figcaption>
+      </figure>
+    </div>
+    <div class="ruled-out" style="margin-top:.8rem;">
+      <p><strong>Not a verified matched pair</strong> &mdash; these show each side's real style (rough freehand vs. precise hand-traced), not the same underlying part. Finding the true per-model correspondence will need either an author-provided mapping or manual matching by category.</p>
+    </div>
+    <div class="ruled-out">
+      <p><strong>Checked and ruled out &mdash; UniSketch</strong> (AAAI 2026, 3.8M sketches): large scale, but confirmed to be precise/parametric sketch data (vector primitives + constraints, same lineage as SketchGraphs), not freehand. Its own image files are named <code>image_clean.tar.gz</code>. Not useful for this specific gap.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>How Drawing2CAD actually works</h2>
+    <figure class="method-fig">
+      <img src="drawing2cad_teaser.png" alt="Diagram showing an SVG drawing built from LineTo and CubicBezier commands above, and a CAD model built from Line, Arc, Sketch, Extrude and Circle commands below, each shown as a parametrized command sequence">
+    </figure>
+    <p style="margin-top:1rem;">Both halves are treated as the same kind of problem: a sequence of parametrized commands. A vector drawing is a sequence of <code>LineTo</code>/<code>CubicBezier</code> commands with coordinate parameters (top). A CAD model is, in exactly the same shape, a sequence of <code>Line</code>/<code>Arc</code>/<code>Sketch</code>/<code>Extrude</code>/<code>Circle</code> commands with their own parameters (bottom). Drawing2CAD's job is learning the mapping from the first sequence to the second &mdash; which is exactly why the front-end has to output vector commands (SVG), not a raster image: that's the representation Drawing2CAD's input layer actually reads.</p>
+  </section>
+
+  <section>
+    <h2>Dead ends <span style="font-weight:400;color:var(--faint);font-size:.9rem;">&mdash; for the record, don't retry</span></h2>
+    <div class="deadend">
+      <div class="deadend-title">Sketch Simplification (Simo-Serra, 2016/2018)</div>
+      <p class="deadend-why">Needs a PyTorch API removed years ago and an unobtainable PyTorch 0.4.1.</p>
+    </div>
+    <div class="deadend">
+      <div class="deadend-title">Deep Vectorization of Technical Drawings (Egiazarian et al., 2020)</div>
+      <p class="deadend-why">Archived; the cleaning-stage model is explicitly not included in the release.</p>
+    </div>
+    <div class="deadend">
+      <div class="deadend-title">virtual_sketching (Mo et al., SIGGRAPH 2021)</div>
+      <p class="deadend-why">Got the full legacy TF1 environment working, but produced consistently broken output &mdash; identically on GPU and confirmed CPU-only, ruling out a hardware mismatch.</p>
+    </div>
+    <div class="deadend">
+      <div class="deadend-title">cad2sketch (H&auml;hnlein et al., SIGGRAPH Asia 2022)</div>
+      <p class="deadend-why">Needs a live Onshape account and Gurobi; authors explicitly warn against bulk use, which is exactly our use case.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Superseded direction <span style="font-weight:400;color:var(--faint);font-size:.9rem;">&mdash; kept for reference</span></h2>
+    <p>Before the advisor's redirect toward more constructed/geometric input, the plan was a frozen CAD-diffusion backbone (<strong>BrepGen</strong>) steered by a ControlNet-style adapter conditioned on a sketch encoder (<strong>StrokeFusion</strong>). Both were actually set up and run successfully &mdash; BrepGen generated 142 valid watertight CAD solids from noise, StrokeFusion encoded and reconstructed 16 real sketches. Set aside, not deleted; BrepGen remains a plausible future addition as a plausibility check on Drawing2CAD's output.</p>
+  </section>
+
+  <section>
+    <h2>Key references</h2>
+    <div class="tbl-scroll">
+      <table>
+        <thead><tr><th>Component</th><th>Paper</th><th>Venue</th></tr></thead>
+        <tbody>
+          <tr><td>Front-end</td><td>Deep Sketch Vectorization via Implicit Surface Extraction</td><td class="venue">SIGGRAPH 2024</td></tr>
+          <tr><td>Backbone</td><td>Drawing2CAD: Sequence-to-Sequence Learning for CAD Generation from Vector Drawings</td><td class="venue">ACM MM 2025</td></tr>
+          <tr><td>Training fix</td><td>GIFT: Bootstrapping Image-to-CAD Program Synthesis via Geometric Feedback</td><td class="venue">ICML 2026</td></tr>
+          <tr><td>Eval benchmark</td><td>OpenSketch: A Richly-Annotated Dataset of Product Design Sketches</td><td class="venue">SIGGRAPH Asia 2019</td></tr>
+          <tr><td>Roughening candidate (code only)</td><td>Freehand Sketch Generation from Mechanical Components</td><td class="venue">ACM MM 2024</td></tr>
+          <tr><td>Mechanical fine-tuning data</td><td>CADSketchNet</td><td class="venue">Comp.&nbsp;&amp;&nbsp;Graphics 2021</td></tr>
+          <tr><td>Mechanical fine-tuning data (clean side)</td><td>SketchCleanNet</td><td class="venue">&mdash;</td></tr>
+          <tr><td>Checked, ruled out</td><td>UniSketch</td><td class="venue">AAAI 2026</td></tr>
+          <tr><td>Superseded backbone</td><td>BrepGen</td><td class="venue">SIGGRAPH 2024</td></tr>
+          <tr><td>Superseded encoder</td><td>StrokeFusion</td><td class="venue">AAAI 2026</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>cad-trials companion &middot; full technical detail in <code>PROJECT_SUMMARY.md</code> and <code>cad-trials/envs/*.md</code> in the repo.</footer>
+</div>

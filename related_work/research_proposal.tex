@@ -1,0 +1,110 @@
+\chapter{Research Proposal}
+\label{ch:proposal}
+
+\section{Motivation}
+
+A freehand sketch is the fastest way a designer can externalize a mechanical
+part, but it is not directly usable in a CAD system: turning it into an
+editable, parametric CAD sketch -- lines, arcs and circles tied together by
+explicit geometric constraints -- is still a manual re-drafting task. We
+propose to automate this conversion directly: a hand-drawn, geometric sketch
+of a mechanical part is cleaned into a precise vector drawing, and that
+vector drawing is then converted into a constrained, parametric
+two-dimensional CAD sketch.
+
+\section{Research Question}
+
+\emph{Given a freehand sketch of a mechanical part, can a model produce a
+valid, constrained 2D CAD sketch that reproduces the drawn geometry, without
+reconstructing a 3D model at any stage?}
+
+We deliberately scope the problem to two dimensions. Lifting a sketch to a
+full 3D model is a separate, harder problem: it requires resolving depth and
+occluded geometry that a single 2D view does not determine, and most
+existing sketch-to-CAD systems (Section~2.2) already attempt exactly this,
+with corresponding failure modes around ambiguous and hidden geometry. The
+2D CAD sketch is also a meaningful deliverable in its own right -- it is the
+artifact used directly in 2D technical drawings, sheet-metal and
+laser/waterjet profiles, and it is the first, unavoidable step of any
+subsequent 3D modeling operation regardless of which operation is chosen
+later.
+
+\section{Why Not Reconstruct in 3D and Project Back to 2D}
+
+An alternative to our proposal is to reuse an existing sketch-to-3D method
+(e.g.\ \citet{li2020sketch2cad}, \citet{li2022free2cad}, or
+\citet{qin2025drawing2cad}) and extract a 2D profile from its 3D output
+afterward. We do not pursue this for three reasons.
+
+\begin{enumerate}
+  \item \textbf{It introduces unnecessary ambiguity.} Everything needed to
+  answer the 2D question -- which lines, arcs and circles the designer
+  drew, and how they relate to each other -- is already fully present in
+  the 2D input. Reconstructing a 3D model first means resolving depth,
+  occlusion and extrusion direction, none of which the 2D question requires
+  an answer to. Any uncertainty the 3D stage introduces propagates into and
+  can only degrade the 2D result extracted from it.
+
+  \item \textbf{A projected profile is not a constrained CAD sketch.}
+  Existing sketch-to-3D systems output an operation or extrusion sequence
+  (in the style of \citet{wu2021deepcad}), not a 2D constraint graph. A
+  profile line extracted from their output has no parallelism,
+  perpendicularity, tangency or dimensional constraints attached to it --
+  exactly the information a CAD engineer needs to edit the design
+  afterward, and exactly what representations such as
+  \citet{seff2020sketchgraphs} and \citet{seff2022vitruvion} capture but do
+  not produce from a drawn sketch. Going through 3D and back would at best
+  yield an unconstrained polyline, discarding the one property that makes a
+  CAD sketch useful.
+
+  \item \textbf{Required training data is scarcer and noisier.} 3D
+  reconstruction needs sketch-to-3D-history ground truth, which is limited
+  and expensive to collect. Paired (sketch, constrained 2D sketch) data
+  already exists at scale (\citet{seff2020sketchgraphs};
+  \citet{manda2021cadsketchnet}), making the direct 2D approach more
+  data-efficient to train and evaluate.
+\end{enumerate}
+
+\section{Proposed Pipeline}
+
+The pipeline has two stages, with the first adapted from existing work and
+the second newly proposed.
+
+\paragraph{Stage 1 -- Sketch vectorization (adapted).} We use
+\citet{yan2024deepsketchvec}'s Deep Sketch Vectorization to clean a rough
+hand-drawn sketch into precise vector primitives (lines and cubic B\'ezier
+curves). Its released checkpoint is trained on consumer sketch datasets
+(QuickDraw, Creative Creature), not mechanical drawings; we fine-tune it on
+\citet{manda2021cadsketchnet}'s real hand-drawn mechanical sketches, paired
+with their corresponding hand-traced clean references, to adapt it to the
+target domain.
+
+\paragraph{Stage 2 -- Cadification (open, the central contribution).} The
+vectorized drawing from Stage~1 must be converted into a constrained 2D CAD
+sketch: a set of typed primitives (line, arc, circle) together with the
+geometric constraints relating them (coincidence, parallelism,
+perpendicularity, tangency, symmetry, fixed dimensions). This is the central
+contribution of the proposal, and \emph{how} Stage~1's output is turned into
+Stage~2's input is not yet decided -- existing constrained-sketch generators
+(\citet{para2021sketchgen}; \citet{seff2022vitruvion};
+\citet{chereddy2025sketchdnn}) generate or auto-constrain a sketch
+unconditionally or from an already-exact input, and none is conditioned on a
+noisy, vectorized sketch derived from freehand input, so no existing
+architecture is a direct fit to adapt. One candidate direction is a sequence
+model over the \citet{seff2020sketchgraphs} constrained-sketch
+representation, conditioned on Stage~1's output and trained on synthetically
+roughened versions of SketchGraphs' own clean sketches (avoiding dependence
+on a not-yet-existing corpus of real paired freehand-to-constrained-sketch
+data); this and alternative connection mechanisms between the two stages
+are an open design question the next phase of work resolves.
+
+\section{Evaluation}
+
+We will evaluate reconstruction accuracy (primitive-type and constraint
+prediction accuracy, following the metrics used by
+\citet{para2021sketchgen} and \citet{seff2022vitruvion}) on held-out
+synthetic pairs, and separately report qualitative and quantitative results
+on \citet{manda2021cadsketchnet}'s real hand-drawn mechanical sketches and
+on \citet{gryaditskaya2019opensketch}, neither of which is seen during
+training, to measure generalization from synthetic roughening to genuine
+freehand input.

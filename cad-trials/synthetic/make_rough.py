@@ -1,0 +1,250 @@
+"""Synthetic rough sketches from clean SVG drawings, in Deep Sketch Vectorization's training layout.
+
+Replaces the repo's Illustrator brush step (dataset/AI_add_brushes.jsx), which we can't run.
+For each clean SVG writes:
+  <out>/svg/<name>.svg            clean drawing rescaled to CANVAS x CANVAS (ground truth source)
+  <out>/png/0K/<name>.png         one RGBA rough rendering per style K = 0..6
+Training derives all targets from svg/, so geometry perturbations here teach the model to snap
+back to the clean line. Sideways displacement and gaps stay within ~3 px (training clips distances
+at 4.5); overshoots past line ends go up to 8 px, matching CADSketchNet corner crossings.
+
+Usage: python make_rough.py <svg dir (searched recursively)> <out dir> [--n N] [--canvas 768] [--seed 0]
+Source SVGs keep their path coordinates in user units (no transforms), as CAD-VGDrawing's do.
+"""
+import argparse, random, zlib
+from pathlib import Path
+import numpy as np
+import cv2
+from svgpathtools import svg2paths
+
+SS = 4  # supersampling factor for anti-aliased thin strokes
+STYLES = {
+    0: "clean pen",
+    1: "pencil grain",
+    2: "tapered pen",
+    3: "tablet (CADSketchNet-like)",
+    4: "tablet + wobble + over/undershoot",
+    5: "tablet + doubled strokes",
+    6: "tablet + breaks",
+}
+
+
+def load_strokes(svg, canvas_px, rng, step=0.5, corner_deg=35):
+    """Clean drawing fitted to the canvas, as polylines in canvas px.
+
+    Each drawing is scaled so its long side fills 60-90% of the canvas (sources use only about
+    half their viewBox), placed with a random offset, and split at sharp corners (pen lifts) at random.
+    Returns (strokes, transformed svgpathtools paths, aspect ratio short/long side).
+    """
+    paths, _ = svg2paths(str(svg))
+    subs = [s for p in paths for s in p.continuous_subpaths() if s.length() > 0]
+    if not subs:
+        return [], [], 0.0
+    boxes = np.array([s.bbox() for s in subs])  # xmin, xmax, ymin, ymax
+    x0, x1, y0, y1 = boxes[:, 0].min(), boxes[:, 1].max(), boxes[:, 2].min(), boxes[:, 3].max()
+    span = max(x1 - x0, y1 - y0, 1e-6)
+    scale = canvas_px * rng.uniform(0.6, 0.9) / span
+    w, h = (x1 - x0) * scale, (y1 - y0) * scale
+    off = complex(rng.uniform(0.05 * canvas_px, canvas_px - w - 0.05 * canvas_px) - x0 * scale,
+                  rng.uniform(0.05 * canvas_px, canvas_px - h - 0.05 * canvas_px) - y0 * scale)
+    aspect = min(x1 - x0, y1 - y0) / span
+    strokes, scaled = [], []
+    for sub in subs:
+            scaled.append(sub.scaled(scale).translated(off))
+            pts = []
+            for seg in sub:
+                n = max(2, int(seg.length() * scale / step))
+                t = np.linspace(0, 1, n)
+                z = np.array([seg.point(x) for x in t]) * scale + off
+                pts.append(np.c_[z.real, z.imag])
+                pts.append(None)  # segment boundary marker
+            # merge segments, splitting at sharp corners with probability 0.6
+            cur = []
+            prev_dir = None
+            for item in pts:
+                if item is None:
+                    continue
+                d0 = item[1] - item[0]
+                if cur and prev_dir is not None:
+                    cosang = np.dot(prev_dir, d0) / (np.linalg.norm(prev_dir) * np.linalg.norm(d0) + 1e-9)
+                    if cosang < np.cos(np.radians(corner_deg)) and rng.random() < 0.6:
+                        strokes.append(np.vstack(cur))
+                        cur = []
+                cur.append(item if not cur else item[1:])
+                prev_dir = item[-1] - item[-2]
+            if cur:
+                strokes.append(np.vstack(cur))
+    return strokes, scaled, aspect
+
+
+def normals(p):
+    d = np.gradient(p, axis=0)
+    d /= np.linalg.norm(d, axis=1, keepdims=True) + 1e-9
+    return np.c_[-d[:, 1], d[:, 0]]
+
+
+def smooth_noise(n, rng, wavelength, amp):
+    """1D low-frequency noise of length n samples (samples are ~0.5 px apart)."""
+    k = max(2, int(n / (wavelength * 2)) + 2)
+    ctrl = rng.normal(0, amp, k)
+    return np.interp(np.linspace(0, k - 1, n), np.arange(k), ctrl)
+
+
+def wobble(p, rng, amp):
+    if len(p) < 4:
+        return p
+    return p + normals(p) * smooth_noise(len(p), rng, rng.uniform(30, 120), amp)[:, None]
+
+
+def change_ends(p, rng, lo=-3.0, hi=8.0):
+    """Overshoot (extend along the end tangent) or undershoot (trim) each end by a few px.
+
+    Overshoots go further than undershoots: ink past a line end is simply marked empty by the
+    targets, while undershoots must stay within the distance the targets cover.
+    """
+    closed = np.linalg.norm(p[0] - p[-1]) < 1.0
+    out = p
+    for end in (0, -1):
+        delta = rng.uniform(lo, hi)
+        if closed:
+            delta = rng.uniform(-2.5, 2.5)
+        if delta >= 0:
+            a, b = (out[0], out[min(4, len(out) - 1)]) if end == 0 else (out[-1], out[max(-5, -len(out))])
+            t = (a - b) / (np.linalg.norm(a - b) + 1e-9)
+            ext = a + t * np.linspace(0, delta, max(2, int(delta / 0.5)))[:, None]
+            out = np.vstack([ext[::-1], out]) if end == 0 else np.vstack([out, ext])
+        else:
+            k = int(-delta / 0.5)
+            if 0 < k and len(out) > 2 * k + 4:
+                out = out[k:] if end == 0 else out[:len(out) - k]
+    return out
+
+
+def breaks(p, rng, per_px=1 / 150):
+    """Split a stroke at random short gaps (2-6 px)."""
+    n = len(p)
+    n_gaps = rng.poisson(n * 0.5 * per_px)
+    if n_gaps == 0:
+        return [p]
+    cuts = sorted(rng.integers(8, max(9, n - 8), n_gaps))
+    pieces, start = [], 0
+    for c in cuts:
+        gap = int(rng.uniform(2, 6) / 0.5)
+        if c - start > 4:
+            pieces.append(p[start:c])
+        start = c + gap
+    if n - start > 4:
+        pieces.append(p[start:])
+    return pieces
+
+
+def draw(canvas, p, widths):
+    q = np.round(p * SS * 16).astype(np.int32)  # cv2 fixed-point coords (shift=4)
+    for i in range(len(q) - 1):
+        th = max(1, int(round(widths[i] * SS)))
+        cv2.line(canvas, tuple(q[i]), tuple(q[i + 1]), 255, th, cv2.LINE_AA, shift=4)
+
+
+def grain(shape, rng, strength):
+    g = rng.normal(0, 1, shape).astype(np.float32)
+    g = cv2.GaussianBlur(g, (0, 0), 0.7)
+    g /= g.std() + 1e-9
+    return np.clip(1 - strength * np.abs(g), 0, 1)
+
+
+def render(strokes, canvas_px, style, rng):
+    big = np.zeros((canvas_px * SS, canvas_px * SS), np.uint8)
+    tablet = style >= 3
+    if style == 0:
+        base_w, ink = rng.uniform(0.8, 2.0), rng.uniform(0, 40)
+    elif style == 1:
+        base_w, ink = rng.uniform(0.7, 1.6), rng.uniform(40, 120)
+    elif style == 2:
+        base_w, ink = rng.uniform(1.0, 2.2), rng.uniform(0, 60)
+    else:  # tablet, matched by eye to CADSketchNet at 768 px: solid dark-grey ~1 px strokes
+        base_w, ink = rng.uniform(0.8, 1.6), rng.uniform(30, 110)
+    for p in strokes:
+        if style == 4:
+            p = change_ends(wobble(p, rng, rng.uniform(0.3, 2.0)), rng)
+        pieces = breaks(p, rng) if style == 6 else [p]
+        for q in pieces:
+            n = len(q)
+            w = np.full(n, base_w * rng.uniform(0.85, 1.15))
+            if style == 2:  # pressure taper at both ends
+                t = np.linspace(0, 1, n)
+                w *= np.clip(np.minimum(t, 1 - t) * 8, 0.25, 1.0)
+            draw(big, q, w)
+            if style == 5 and rng.random() < 0.5 and n > 20:  # retrace part of the stroke
+                a = rng.integers(0, n // 2)
+                b = rng.integers(a + n // 3, n + 1)
+                r = wobble(q[a:b] + normals(q[a:b]) * rng.uniform(0.6, 2.0) * rng.choice([-1, 1]), rng, 0.5)
+                draw(big, r, w[a:b] * 0.9)
+    cov = cv2.resize(big, (canvas_px, canvas_px), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+    if style == 1:
+        cov *= grain(cov.shape, rng, rng.uniform(0.25, 0.5))
+    elif tablet:
+        cov *= grain(cov.shape, rng, rng.uniform(0.03, 0.15))
+    alpha = np.clip(cov * 254, 0, 254).astype(np.uint8)
+    rgba = np.zeros((canvas_px, canvas_px, 4), np.uint8)
+    rgba[..., :3] = int(ink)
+    rgba[..., 3] = alpha
+    return rgba
+
+
+def write_svg(path, scaled, canvas_px):
+    body = "\n".join(f'  <path d="{p.d()}" fill="none" stroke="#000000" stroke-width="1"/>' for p in scaled)
+    path.write_text(f'<?xml version="1.0" ?>\n<svg xmlns="http://www.w3.org/2000/svg" '
+                    f'width="{canvas_px}" height="{canvas_px}" version="1.1">\n{body}\n</svg>\n')
+
+
+def usable(strokes, aspect):
+    # drop near-empty drawings and slivers (thin rods, whose short side is a few px once fitted)
+    return len(strokes) >= 2 and aspect >= 0.1
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("svg_dir")
+    ap.add_argument("out_dir")
+    ap.add_argument("--n", type=int, default=0, help="use only the first N source files after shuffling (0 = all)")
+    ap.add_argument("--canvas", type=int, default=768)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--shard", type=int, default=0, help="this process's shard index")
+    ap.add_argument("--nshards", type=int, default=1, help="total number of parallel processes")
+    a = ap.parse_args()
+
+    out = Path(a.out_dir)
+    (out / "svg").mkdir(parents=True, exist_ok=True)
+    for k in STYLES:
+        (out / "png" / f"{k:02d}").mkdir(parents=True, exist_ok=True)
+    files = sorted(Path(a.svg_dir).rglob("*.svg"))
+    random.Random(a.seed).shuffle(files)
+    if a.n:
+        files = files[:a.n]
+    # Output names are the 7-digit position in the shuffled list: the repo's ground-truth script
+    # parses names as integers. index_<shard>.csv maps them back to the source drawings.
+    done = skipped = 0
+    with open(out / f"index_{a.shard:02d}.csv", "a") as index:
+        for i in range(a.shard, len(files), a.nshards):
+            f, name = files[i], f"{i:07d}"
+            if (out / "png" / "06" / f"{name}.png").exists():
+                done += 1
+                continue
+            rng = np.random.default_rng(zlib.crc32(f"{a.seed}:{f.stem}".encode()))
+            strokes, scaled, aspect = load_strokes(f, a.canvas, rng)
+            if not usable(strokes, aspect):
+                skipped += 1
+                continue
+            write_svg(out / "svg" / f"{name}.svg", scaled, a.canvas)
+            for k in STYLES:
+                img = render(strokes, a.canvas, k, rng)
+                cv2.imwrite(str(out / "png" / f"{k:02d}" / f"{name}.png"), img[..., [2, 1, 0, 3]])
+            index.write(f"{name},{f.stem}\n")
+            done += 1
+            if done % 500 == 0:
+                print(f"shard {a.shard}: {done} drawings, {skipped} skipped", flush=True)
+    print(f"shard {a.shard} done: {done} drawings, {skipped} skipped (too small / sliver / empty)")
+
+
+if __name__ == "__main__":
+    main()

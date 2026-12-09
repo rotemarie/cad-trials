@@ -1,0 +1,40 @@
+% main.tex
+% Thesis skeleton. Only the Related Work chapter and bibliography exist so far;
+% add further chapters (\chapter / \input) as the thesis develops.
+% TODO: swap the documentclass/margins/title page for BGU's official thesis
+% template once its requirements are confirmed.
+\documentclass[11pt,a4paper,oneside]{report}
+
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{setspace}
+\usepackage[hidelinks]{hyperref}
+\usepackage[numbers,sort&compress]{natbib}
+\bibliographystyle{plainnat}
+
+\onehalfspacing
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{2cm}
+  {\Large Ben-Gurion University of the Negev}\\[0.4cm]
+  {\large Department of Mechanical Engineering}\\[2.5cm]
+  {\LARGE\bfseries Rotem's Thesis}\\[2cm]
+  {\large Rotem Arie}\\[0.4cm]
+  {\normalsize Advisor: Andrei Sharf}\\[3cm]
+  {\normalsize Thesis draft -- \today}
+  \vfill
+\end{titlepage}
+
+\tableofcontents
+
+\input{related_work}
+\input{research_proposal}
+
+\bibliography{references}
+\addcontentsline{toc}{chapter}{Bibliography}
+
+\end{document}

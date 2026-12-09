@@ -149,7 +149,11 @@ cad-trials/
 ├── envs/
 │   ├── probe-common.md          (cluster + local Python/cadquery setup)
 │   ├── cadrille.md              (cadrille_img + cadrille_pc inference env)
-│   └── cadrecode.md             (cadrecode inference env)
+│   ├── cadrecode.md             (cadrecode inference env)
+│   ├── sketch-raster.md         (Tier 0 sketch encoder: pretrained CLIP, local/CPU — Frozen Backbone probe)
+│   ├── sketch_raster_probe.py   (the script sketch-raster.md runs)
+│   ├── strokefusion.md          (vector sketch encoder candidate, cluster/GPU — Frozen Backbone probe)
+│   └── brepgen.md               (frozen CAD-diffusion backbone candidate, cluster/GPU — Frozen Backbone probe)
 ├── cad_trials/                  (package)
 │   ├── __init__.py
 │   ├── common/                  (torch-free: runs in probe-common)

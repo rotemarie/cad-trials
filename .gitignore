@@ -49,3 +49,24 @@ slurm-*.out
 *.sbatch.tmp
 pycharm-server.sbatch
 pycharm_session_*.log
+
+# local environments (.venv is a symlink to ~/.venvs)
+.venv
+.venv-*/
+.venv.*/
+
+# published papers kept locally for reading (copyrighted, large)
+papers/
+
+# draft report generated from runs
+cad-trials/report.html
+
+# LaTeX build files
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.toc
