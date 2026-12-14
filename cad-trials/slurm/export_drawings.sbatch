@@ -1,0 +1,36 @@
+#!/bin/bash
+# Export clean 2D drawings (5 views, SVG + edge JSON) for every STEP part in a folder.
+# Usage: sbatch cad-trials/slurm/export_drawings.sbatch <step_dir> <out_dir> <abc|deepcad>
+# Each array task handles one shard; rerunning a task resumes where it stopped.
+
+#SBATCH --partition main
+#SBATCH --qos normal
+#SBATCH --array 0-31
+#SBATCH --cpus-per-task 2
+#SBATCH --mem 8G
+#SBATCH --time 6:00:00
+#SBATCH -o cad-trials/results/slurm-export-%A_%a.out
+
+set -e
+
+STEP_DIR="$1"
+OUT_DIR="$2"
+SOURCE="$3"
+if [ -z "$STEP_DIR" ] || [ -z "$OUT_DIR" ] || [ -z "$SOURCE" ]; then
+    echo "usage: sbatch $0 <step_dir> <out_dir> <abc|deepcad>" >&2
+    exit 1
+fi
+
+# Go to repo root
+cd "$(git rev-parse --show-toplevel)"
+
+# Set up Python path and conda
+export PYTHONPATH="$PWD/cad-trials:$PYTHONPATH"
+module load miniconda 2>/dev/null || true
+eval "$(conda shell.bash hook)"
+conda activate probe-common
+
+python -m cad_trials.drawings.export "$STEP_DIR" "$OUT_DIR" \
+    --source "$SOURCE" \
+    --shard "$SLURM_ARRAY_TASK_ID" \
+    --nshards "$SLURM_ARRAY_TASK_COUNT"
