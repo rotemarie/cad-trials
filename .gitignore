@@ -70,3 +70,6 @@ cad-trials/report.html
 *.log
 *.out
 *.toc
+
+# downloaded datasets (ABC, DeepCAD) — large, never commit
+data/
