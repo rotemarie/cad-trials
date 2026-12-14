@@ -211,26 +211,32 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--shard", type=int, default=0, help="this process's shard index")
     ap.add_argument("--nshards", type=int, default=1, help="total number of parallel processes")
+    ap.add_argument("--exclude-views", default="",
+                    help="comma-separated view names to skip, e.g. front,top,right (files view_<name>.svg)")
     a = ap.parse_args()
 
     out = Path(a.out_dir)
     (out / "svg").mkdir(parents=True, exist_ok=True)
     for k in STYLES:
         (out / "png" / f"{k:02d}").mkdir(parents=True, exist_ok=True)
-    files = sorted(Path(a.svg_dir).rglob("*.svg"))
+    src = Path(a.svg_dir)
+    skip = {f"view_{v.strip()}" for v in a.exclude_views.split(",") if v.strip()}
+    files = sorted(f for f in src.rglob("*.svg") if f.stem not in skip)
     random.Random(a.seed).shuffle(files)
     if a.n:
         files = files[:a.n]
     # Output names are the 7-digit position in the shuffled list: the repo's ground-truth script
-    # parses names as integers. index_<shard>.csv maps them back to the source drawings.
+    # parses names as integers. index_<shard>.csv maps them back to the source drawings by their path
+    # relative to svg_dir.
     done = skipped = 0
     with open(out / f"index_{a.shard:02d}.csv", "a") as index:
         for i in range(a.shard, len(files), a.nshards):
             f, name = files[i], f"{i:07d}"
+            rel = f.relative_to(src).as_posix()  # unique even when many parts share view_front.svg
             if (out / "png" / "06" / f"{name}.png").exists():
                 done += 1
                 continue
-            rng = np.random.default_rng(zlib.crc32(f"{a.seed}:{f.stem}".encode()))
+            rng = np.random.default_rng(zlib.crc32(f"{a.seed}:{rel}".encode()))
             strokes, scaled, aspect = load_strokes(f, a.canvas, rng)
             if not usable(strokes, aspect):
                 skipped += 1
@@ -239,7 +245,7 @@ def main():
             for k in STYLES:
                 img = render(strokes, a.canvas, k, rng)
                 cv2.imwrite(str(out / "png" / f"{k:02d}" / f"{name}.png"), img[..., [2, 1, 0, 3]])
-            index.write(f"{name},{f.stem}\n")
+            index.write(f"{name},{rel}\n")
             done += 1
             if done % 500 == 0:
                 print(f"shard {a.shard}: {done} drawings, {skipped} skipped", flush=True)
