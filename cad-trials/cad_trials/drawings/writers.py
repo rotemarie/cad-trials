@@ -10,16 +10,17 @@ from pathlib import Path
 
 import numpy as np
 from scipy.interpolate import BSpline
+from scipy.spatial import cKDTree
 from svgpathtools import svg2paths
 from OCP.Geom2d import Geom2d_BSplineCurve
-from OCP.Geom2dAPI import Geom2dAPI_PointsToBSpline
 from OCP.Geom2dConvert import Geom2dConvert_BSplineCurveToBezierCurve
-from OCP.GeomAbs import GeomAbs_C2
 from OCP.TColgp import TColgp_Array1OfPnt2d
 from OCP.TColStd import TColStd_Array1OfInteger, TColStd_Array1OfReal
 from OCP.gp import gp_Pnt2d
 
-N_CHECK = 400  # samples per edge in the consistency check
+N_CHECK = 400  # default samples per edge for sample_edge
+CHECK_SPACING = 5e-5  # max sample spacing in the consistency check (normalized units)
+MAX_SAMPLES = 400_000
 MARGIN = 0.05
 
 
@@ -76,7 +77,9 @@ def _svg_d(type_: str, p: dict) -> str:
 
 
 def _cubic_beziers(p: dict) -> list:
-    """B-spline → list of cubic Bézier control quadruples (exact for degree ≤ 3, else a cubic fit)."""
+    """B-spline → list of cubic Bézier control quadruples (exact for degree ≤ 3, else fitted ≤ 1e-6)."""
+    if p["degree"] > 3:
+        return _hermite_cubics(p)
     knots = np.asarray(p["knots"], float)
     uniq, mults = [], []
     for k in knots:
@@ -95,27 +98,36 @@ def _cubic_beziers(p: dict) -> list:
     bs = Geom2d_BSplineCurve(poles, kk, mm, p["degree"])
     if bs.Degree() < 3:
         bs.IncreaseDegree(3)
-    elif bs.Degree() > 3:
-        bs = _cubic_fit(bs)
     conv = Geom2dConvert_BSplineCurveToBezierCurve(bs)
     out = []
     for i in range(1, conv.NbArcs() + 1):
         bz = conv.Arc(i)
-        if bz.NbPoles() != 4:
-            raise ValueError(f"expected cubic Bezier, got {bz.NbPoles()} poles")
         out.append([(bz.Pole(j).X(), bz.Pole(j).Y()) for j in range(1, 5)])
     return out
 
 
-def _cubic_fit(bs, n: int = 400, tol: float = 1e-6):
-    """Least-squares cubic B-spline through n samples of a higher-degree spline (SVG has only cubics)."""
-    pts = TColgp_Array1OfPnt2d(1, n)
-    for i, t in enumerate(np.linspace(bs.FirstParameter(), bs.LastParameter(), n), 1):
-        pts.SetValue(i, bs.Value(t))
-    fit = Geom2dAPI_PointsToBSpline(pts, 3, 3, GeomAbs_C2, tol).Curve()
-    if fit.Degree() != 3:
-        raise ValueError(f"cubic fit returned degree {fit.Degree()}")
-    return fit
+def _hermite_cubics(p: dict, tol: float = 1e-6, max_depth: int = 24) -> list:
+    """Cubics matching the spline's points and tangents at their ends, halved until within tol."""
+    k, d = np.asarray(p["knots"], float), p["degree"]
+    f = BSpline(k, np.asarray(p["poles"], float), d)
+    df = f.derivative()
+    u = np.linspace(0, 1, 33)
+    basis = np.c_[(1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u ** 2 * (1 - u), u ** 3]
+    out = []
+
+    def fit(a, b, depth):
+        h = b - a
+        p0, p3 = f(a), f(b)
+        ctrl = np.array([p0, p0 + h / 3 * df(a), p3 - h / 3 * df(b), p3])
+        err = np.linalg.norm(basis @ ctrl - f(a + u * h), axis=1).max()
+        if err <= tol or depth >= max_depth:
+            out.append([tuple(c) for c in ctrl])
+        else:
+            fit(a, a + h / 2, depth + 1)
+            fit(a + h / 2, b, depth + 1)
+
+    fit(k[d], k[-d - 1], 0)
+    return out
 
 
 def write_view(out_dir: Path, source: str, part_id: str, view, edges: list, juncs: list) -> None:
@@ -145,16 +157,37 @@ def _dist_to_polyline(q, line):
     return np.linalg.norm(proj - q[:, None, :], axis=2).min(1)
 
 
+def _n_for(rough):
+    """Samples needed so that even the fastest-moving stretch of the rough sampling gets CHECK_SPACING."""
+    max_step = float(np.linalg.norm(np.diff(rough, axis=0), axis=1).max(initial=0.0))
+    return int(min(MAX_SAMPLES, max(8, math.ceil((len(rough) - 1) * max_step / CHECK_SPACING) + 1)))
+
+
+def _dense_svg(path):
+    out = []
+    for seg in path:
+        z = seg.point(np.linspace(0, 1, 65))
+        z = seg.point(np.linspace(0, 1, _n_for(np.c_[z.real, z.imag])))
+        out.append(np.c_[z.real, z.imag])
+    return np.vstack(out)
+
+
+def _dense_json(e):
+    return sample_edge(e["type"], e, _n_for(sample_edge(e["type"], e, 2049)))
+
+
 def check_consistency(svg_path: Path, json_path: Path, tol: float = 1e-4) -> bool:
-    """Every JSON edge and the SVG path with the same index trace the same curve (both directions)."""
+    """Every JSON edge and the SVG path with the same index trace the same curve (both directions).
+
+    Both curves are sampled every CHECK_SPACING or closer, so nearest-sample distances overstate
+    the true distance by at most CHECK_SPACING / 2.
+    """
     paths, _ = svg2paths(str(svg_path))
     edges = json.loads(Path(json_path).read_text())["edges"]
     if len(paths) != len(edges):
         return False
     for path, e in zip(paths, edges):
-        a = sample_edge(e["type"], e)
-        z = np.array([path.point(t) for t in np.linspace(0, 1, N_CHECK)])
-        b = np.c_[z.real, z.imag]
-        if _dist_to_polyline(a, b).max() > tol or _dist_to_polyline(b, a).max() > tol:
+        a, b = _dense_json(e), _dense_svg(path)
+        if cKDTree(b).query(a)[0].max() > tol or cKDTree(a).query(b)[0].max() > tol:
             return False
     return True

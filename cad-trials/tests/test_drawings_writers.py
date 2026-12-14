@@ -104,3 +104,31 @@ def test_projected_parts_roundtrip(tmp_path, make):
 def _max_dist(q, line):
     from cad_trials.drawings.writers import _dist_to_polyline
     return _dist_to_polyline(np.asarray(q, float), line).max()
+
+
+def _wiggly_poles(n, seed):
+    rng = np.random.default_rng(seed)
+    x = np.linspace(0, 1, n)
+    return np.c_[x, 0.1 * rng.standard_normal(n)].tolist()
+
+
+def test_many_span_cubic_is_consistent(tmp_path):
+    # ABC 00000003: a cubic with 105 poles → ~100 Bezier segments in the SVG (check was too coarse)
+    n = 105
+    knots = [0.0] * 4 + list(np.linspace(0, 1, n - 2)[1:-1]) + [1.0] * 4
+    e = edge("bspline", degree=3, poles=_wiggly_poles(n, 0), knots=knots)
+    write_view(tmp_path, "abc", "1", FRONT, [e], [])
+    assert check_consistency(tmp_path / "view_front.svg", tmp_path / "view_front.json")
+
+
+def test_high_degree_single_span_is_consistent(tmp_path):
+    # ABC 00000040, right view: a closed degree-10 loop whose poles swing far off the curve;
+    # the single cubic fit missed it by 0.007
+    poles = [[0.061393006, -0.470253718], [0.015793152, -1.241376954], [-0.098737735, -3.178159814],
+             [-0.150899896, -4.06020785], [-0.141982635, -3.909371732], [-0.10115882, -3.219002626],
+             [-0.052483501, -2.395882583], [-0.009146276, -1.663044706], [0.024022522, -1.102163435],
+             [0.046906068, -0.715208874], [0.061392248, -0.470253718]]
+    knots = [0.022147164] * 11 + [0.455722721] * 11
+    e = edge("bspline", degree=10, poles=poles, knots=knots)
+    write_view(tmp_path, "abc", "1", FRONT, [e], [])
+    assert check_consistency(tmp_path / "view_front.svg", tmp_path / "view_front.json")
