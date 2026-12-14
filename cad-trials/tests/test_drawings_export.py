@@ -118,3 +118,12 @@ def test_inconsistent_view_is_skipped(steps, tmp_path, monkeypatch):  # review #
     idx = rows(out / "abc" / "index_00.csv")
     assert idx["plate"]["status"] == "skipped:inconsistent"
     assert not (out / "abc" / "plate").exists()
+
+
+def test_empty_nshards_marker_from_a_concurrent_task(steps, tmp_path):
+    # 32 array tasks start together; one can read the marker while another is still writing it
+    (tmp_path / "abc").mkdir(parents=True)
+    (tmp_path / "abc" / "nshards.txt").write_text("")
+    export_shard(steps, tmp_path, "abc", shard=0, nshards=2)
+    assert (tmp_path / "abc" / "nshards.txt").read_text() == "2"
+    assert len(rows(tmp_path / "abc" / "index_00.csv")) == 3

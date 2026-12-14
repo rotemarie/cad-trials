@@ -11,6 +11,7 @@ import argparse
 import csv
 import importlib
 import multiprocessing as mp
+import os
 import re
 import shutil
 import time
@@ -120,6 +121,21 @@ class _Worker:
             self.proc.kill()
 
 
+def _check_nshards(marker: Path, nshards: int):
+    """Record nshards on first use and refuse a different count later.
+
+    All array tasks start together, so the marker is written atomically (temp file + rename) and an
+    empty marker, left by a writer from an older version, counts as not yet written.
+    """
+    recorded = marker.read_text().strip() if marker.exists() else ""
+    if recorded and int(recorded) != nshards:
+        raise ValueError(f"{marker.parent} was exported with nshards={recorded}, not {nshards}; "
+                         f"rerun with the same --nshards")
+    tmp = marker.with_name(f"{marker.name}.{os.getpid()}.tmp")
+    tmp.write_text(str(nshards))
+    os.replace(tmp, marker)
+
+
 def export_shard(step_dir, out, source, shard=0, nshards=1, timeout=60.0, edge_cap=400, limit=0,
                  worker="cad_trials.drawings.export:export_part"):
     step_dir, out = Path(step_dir), Path(out)
@@ -130,11 +146,7 @@ def export_shard(step_dir, out, source, shard=0, nshards=1, timeout=60.0, edge_c
     (out / source).mkdir(parents=True, exist_ok=True)
     # Shards are files[shard::nshards], so every run into one output must use the same nshards,
     # or parts end up in the wrong shard and get exported twice.
-    marker = out / source / "nshards.txt"
-    if marker.exists() and int(marker.read_text()) != nshards:
-        raise ValueError(f"{out / source} was exported with nshards={marker.read_text().strip()}, "
-                         f"not {nshards}; rerun with the same --nshards")
-    marker.write_text(str(nshards))
+    _check_nshards(out / source / "nshards.txt", nshards)
     index = out / source / f"index_{shard:02d}.csv"
     done, seen = set(), set()
     if index.exists():
