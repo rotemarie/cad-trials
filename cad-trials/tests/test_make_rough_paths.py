@@ -62,3 +62,15 @@ def test_reads_exporter_output(tmp_path):
     run(tmp_path / "drawings", tmp_path / "out")
     assert len(index_rows(tmp_path / "out")) == 10  # 2 parts x 5 views
     assert len(list((tmp_path / "out" / "png" / "06").glob("*.png"))) == 10
+
+
+def test_parts_and_split_filter(tmp_path):  # review #5
+    make_tree(tmp_path / "src")
+    (tmp_path / "src" / "abc" / "c.tmp").mkdir()
+    (tmp_path / "src" / "abc" / "c.tmp" / "view_front.svg").write_text(SVG.format(d=SHAPES["a"]))
+    (tmp_path / "parts.csv").write_text(
+        "source,id,abc_id,hash,status,split\n"
+        "abc,a,a,h1,ok,train\n"
+        "abc,b,b,h2,skipped:duplicate_cross,\n")
+    run(tmp_path / "src", tmp_path / "out", "--parts", str(tmp_path / "parts.csv"), "--split", "train")
+    assert [r[1] for r in index_rows(tmp_path / "out")] == ["abc/a/view_front.svg"]

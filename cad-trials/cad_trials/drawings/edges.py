@@ -19,19 +19,42 @@ def cleanup(edges: list, min_len_frac: float = 0.002) -> list:
         return []
     extent = np.ptp(np.vstack(pts), axis=0).max()
     out = [e for e in edges if e.length > max(min_len_frac * extent, TOL)]
-    merged = True
-    while merged:
-        merged = False
-        for i in range(len(out)):
-            for j in range(i + 1, len(out)):
-                m = _merge(out[i], out[j])
-                if m is not None:
-                    out = out[:i] + [m] + out[i + 1:j] + out[j + 1:]
-                    merged = True
-                    break
-            if merged:
-                break
+    # Only edges sharing an endpoint can merge; find those candidates with one vectorized distance
+    # test per edge instead of trying every pair (dense views have hundreds of pieces).
+    i = 0
+    while i < len(out):
+        j = _next_candidate(out, i, i + 1)
+        while j is not None:
+            m = _merge(out[i], out[j])
+            if m is not None:
+                out[i] = m
+                del out[j]
+                j = _next_candidate(out, i, i + 1)  # the merged edge has new endpoints
+            else:
+                j = _next_candidate(out, i, j + 1)
+        i += 1
     return out
+
+
+def _ends_array(edges):
+    """(n, 2, 2) endpoints; closed curves get NaN so they never match."""
+    a = np.full((len(edges), 2, 2), np.nan)
+    for k, e in enumerate(edges):
+        if e.type not in ("circle", "ellipse"):
+            a[k] = (e.points[0], e.points[-1])
+    return a
+
+
+def _next_candidate(edges, i, start):
+    """Smallest j ≥ start (j ≠ i) whose endpoints touch edge i's endpoints, or None."""
+    if start >= len(edges) or edges[i].type in ("circle", "ellipse"):
+        return None
+    ends = _ends_array(edges[start:])
+    mine = np.array([edges[i].points[0], edges[i].points[-1]])
+    d = np.linalg.norm(ends[:, :, None, :] - mine[None, None, :, :], axis=-1)  # (m, 2, 2)
+    hit = np.nanmin(np.where(np.isnan(d), np.inf, d), axis=(1, 2)) < TOL
+    idx = np.flatnonzero(hit)
+    return start + int(idx[0]) if len(idx) else None
 
 
 def junctions(edges: list, tol: float = TOL) -> list:

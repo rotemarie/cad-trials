@@ -1,7 +1,9 @@
 #!/bin/bash
 # Export clean 2D drawings (5 views, SVG + edge JSON) for every STEP part in a folder.
 # Usage: sbatch cad-trials/slurm/export_drawings.sbatch <step_dir> <out_dir> <abc|deepcad>
-# Each array task handles one shard; rerunning a task resumes where it stopped.
+# Each array task handles one of NSHARDS shards; rerunning a task resumes where it stopped.
+# To rerun only some tasks: sbatch --array=5,17 cad-trials/slurm/export_drawings.sbatch ...
+# (the shard count stays NSHARDS, not the number of tasks in the rerun).
 
 #SBATCH --partition main
 #SBATCH --qos normal
@@ -13,6 +15,7 @@
 
 set -e
 
+NSHARDS=32  # must match --array 0-31 above
 STEP_DIR="$1"
 OUT_DIR="$2"
 SOURCE="$3"
@@ -33,4 +36,4 @@ conda activate probe-common
 python -m cad_trials.drawings.export "$STEP_DIR" "$OUT_DIR" \
     --source "$SOURCE" \
     --shard "$SLURM_ARRAY_TASK_ID" \
-    --nshards "$SLURM_ARRAY_TASK_COUNT"
+    --nshards "$NSHARDS"

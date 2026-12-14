@@ -12,7 +12,8 @@ import numpy as np
 from scipy.interpolate import BSpline
 from svgpathtools import svg2paths
 from OCP.Geom2d import Geom2d_BSplineCurve
-from OCP.Geom2dConvert import Geom2dConvert_ApproxCurve, Geom2dConvert_BSplineCurveToBezierCurve
+from OCP.Geom2dAPI import Geom2dAPI_PointsToBSpline
+from OCP.Geom2dConvert import Geom2dConvert_BSplineCurveToBezierCurve
 from OCP.GeomAbs import GeomAbs_C2
 from OCP.TColgp import TColgp_Array1OfPnt2d
 from OCP.TColStd import TColStd_Array1OfInteger, TColStd_Array1OfReal
@@ -75,7 +76,7 @@ def _svg_d(type_: str, p: dict) -> str:
 
 
 def _cubic_beziers(p: dict) -> list:
-    """B-spline → list of cubic Bézier control quadruples (exact for degree ≤ 3, else ≤ 1e-7 approx)."""
+    """B-spline → list of cubic Bézier control quadruples (exact for degree ≤ 3, else a cubic fit)."""
     knots = np.asarray(p["knots"], float)
     uniq, mults = [], []
     for k in knots:
@@ -95,13 +96,26 @@ def _cubic_beziers(p: dict) -> list:
     if bs.Degree() < 3:
         bs.IncreaseDegree(3)
     elif bs.Degree() > 3:
-        bs = Geom2dConvert_ApproxCurve(bs, 1e-7, GeomAbs_C2, 500, 3).Curve()
+        bs = _cubic_fit(bs)
     conv = Geom2dConvert_BSplineCurveToBezierCurve(bs)
     out = []
     for i in range(1, conv.NbArcs() + 1):
         bz = conv.Arc(i)
+        if bz.NbPoles() != 4:
+            raise ValueError(f"expected cubic Bezier, got {bz.NbPoles()} poles")
         out.append([(bz.Pole(j).X(), bz.Pole(j).Y()) for j in range(1, 5)])
     return out
+
+
+def _cubic_fit(bs, n: int = 400, tol: float = 1e-6):
+    """Least-squares cubic B-spline through n samples of a higher-degree spline (SVG has only cubics)."""
+    pts = TColgp_Array1OfPnt2d(1, n)
+    for i, t in enumerate(np.linspace(bs.FirstParameter(), bs.LastParameter(), n), 1):
+        pts.SetValue(i, bs.Value(t))
+    fit = Geom2dAPI_PointsToBSpline(pts, 3, 3, GeomAbs_C2, tol).Curve()
+    if fit.Degree() != 3:
+        raise ValueError(f"cubic fit returned degree {fit.Degree()}")
+    return fit
 
 
 def write_view(out_dir: Path, source: str, part_id: str, view, edges: list, juncs: list) -> None:

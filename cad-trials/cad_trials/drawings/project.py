@@ -141,6 +141,9 @@ def _edge2d(edge, kind):
     if typ == GeomAbs_BSplineCurve:
         bs = c.BSpline()
         if not bs.IsRational():
+            if bs.IsPeriodic():  # periodic knot vectors don't fit the clamped JSON/scipy convention
+                bs = bs.Copy()
+                bs.SetNotPeriodic()
             if t0 > bs.FirstParameter() + 1e-9 or t1 < bs.LastParameter() - 1e-9:
                 bs = bs.Copy()
                 bs.Segment(t0, t1)

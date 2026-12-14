@@ -79,3 +79,16 @@ def test_projected_cylinder_caps_merge():
     s = normalize(cq.Workplane().cylinder(1.0, 0.3).val().wrapped)
     out = cleanup(project(s, views_for("test-part")[3]))
     assert sorted(e.type for e in out) == ["ellipse", "ellipse_arc", "line", "line"]
+
+
+def test_cleanup_scales_to_dense_views():  # review #3: was ~111 s
+    import time
+    edges = []
+    for k in range(150):
+        y = k * 0.01
+        edges += [line((0, y), (0.2, y)), line((0.2, y), (0.5, y)), line((0.5, y), (1, y))]
+        edges.append(line((2 + k * 0.01, 0), (2 + k * 0.01, 1)))
+    t0 = time.time()
+    out = cleanup(edges)
+    assert len(out) == 300
+    assert time.time() - t0 < 5

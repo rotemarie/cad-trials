@@ -34,7 +34,7 @@ def export_part(step_path: Path, out_root: Path, source: str, seen_hashes: set, 
     from .edges import cleanup, junctions
     from .filters import geometry_hash, is_trivial, load_part
     from .project import normalize, project
-    from .writers import write_view
+    from .writers import check_consistency, write_view
 
     shape, reason = load_part(step_path)
     if shape is None:
@@ -58,6 +58,9 @@ def export_part(step_path: Path, out_root: Path, source: str, seen_hashes: set, 
     shutil.rmtree(tmp, ignore_errors=True)
     for v, edges in drawn:
         write_view(tmp, source, pid, v, edges, junctions(edges))
+        if not check_consistency(tmp / f"view_{v.name}.svg", tmp / f"view_{v.name}.json"):
+            shutil.rmtree(tmp, ignore_errors=True)
+            return "skipped:inconsistent", [], h
     shutil.rmtree(final, ignore_errors=True)
     tmp.rename(final)
     seen_hashes.add(h)
@@ -125,6 +128,13 @@ def export_shard(step_dir, out, source, shard=0, nshards=1, timeout=60.0, edge_c
         files = files[:limit]
     files = files[shard::nshards]
     (out / source).mkdir(parents=True, exist_ok=True)
+    # Shards are files[shard::nshards], so every run into one output must use the same nshards,
+    # or parts end up in the wrong shard and get exported twice.
+    marker = out / source / "nshards.txt"
+    if marker.exists() and int(marker.read_text()) != nshards:
+        raise ValueError(f"{out / source} was exported with nshards={marker.read_text().strip()}, "
+                         f"not {nshards}; rerun with the same --nshards")
+    marker.write_text(str(nshards))
     index = out / source / f"index_{shard:02d}.csv"
     done, seen = set(), set()
     if index.exists():

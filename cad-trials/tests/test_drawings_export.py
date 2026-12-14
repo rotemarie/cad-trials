@@ -96,3 +96,25 @@ def test_cli(steps, tmp_path):
                        cwd=root, env={"PYTHONPATH": str(root), "PATH": ""}, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert len(rows(tmp_path / "deepcad" / "index_00.csv")) == 3
+
+
+def test_shard_count_is_fixed_per_output(steps, tmp_path):  # review #4
+    export_shard(steps, tmp_path, "abc", shard=0, nshards=2)
+    with pytest.raises(ValueError, match="nshards"):
+        export_shard(steps, tmp_path, "abc", shard=1, nshards=3)
+
+
+def test_inconsistent_view_is_skipped(steps, tmp_path, monkeypatch):  # review #1/#7: SVG/JSON gate
+    (tmp_path / "bad_writer.py").write_text(textwrap.dedent("""
+        import cad_trials.drawings.writers as w
+        from cad_trials.drawings.export import export_part
+        def run(*a, **k):
+            w._svg_d = lambda t, p: "M 9 9 L 10 10"  # every SVG path drawn in the wrong place
+            return export_part(*a, **k)
+    """))
+    monkeypatch.syspath_prepend(str(tmp_path))
+    out = tmp_path / "out"
+    export_shard(steps, out, "abc", worker="bad_writer:run")
+    idx = rows(out / "abc" / "index_00.csv")
+    assert idx["plate"]["status"] == "skipped:inconsistent"
+    assert not (out / "abc" / "plate").exists()

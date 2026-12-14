@@ -11,7 +11,7 @@ at 4.5); overshoots past line ends go up to 8 px, matching CADSketchNet corner c
 Usage: python make_rough.py <svg dir (searched recursively)> <out dir> [--n N] [--canvas 768] [--seed 0]
 Source SVGs keep their path coordinates in user units (no transforms), as CAD-VGDrawing's do.
 """
-import argparse, random, zlib
+import argparse, csv, random, zlib
 from pathlib import Path
 import numpy as np
 import cv2
@@ -211,6 +211,10 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--shard", type=int, default=0, help="this process's shard index")
     ap.add_argument("--nshards", type=int, default=1, help="total number of parallel processes")
+    ap.add_argument("--parts", default="",
+                    help="parts.csv from cad_trials.drawings.finalize: use only kept parts (status ok); "
+                         "the input must then be the exporter's <out> folder")
+    ap.add_argument("--split", default="", help="with --parts: only parts of this split (train, val, test)")
     ap.add_argument("--exclude-views", default="",
                     help="comma-separated view names to skip, e.g. front,top,right (files view_<name>.svg)")
     a = ap.parse_args()
@@ -222,6 +226,11 @@ def main():
     src = Path(a.svg_dir)
     skip = {f"view_{v.strip()}" for v in a.exclude_views.split(",") if v.strip()}
     files = sorted(f for f in src.rglob("*.svg") if f.stem not in skip)
+    if a.parts:
+        with open(a.parts) as pf:
+            keep = {(r["source"], r["id"]) for r in csv.DictReader(pf)
+                    if r["status"] == "ok" and (not a.split or r["split"] == a.split)}
+        files = [f for f in files if tuple(f.relative_to(src).parts[:2]) in keep]
     random.Random(a.seed).shuffle(files)
     if a.n:
         files = files[:a.n]

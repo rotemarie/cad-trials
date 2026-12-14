@@ -81,6 +81,12 @@ def test_sample_arc_endpoints():
     lambda cq: cq.Workplane().cylinder(1.0, 0.3),
     lambda cq: cq.Workplane().box(1, 0.6, 0.4).edges().fillet(0.08),
     lambda cq: cq.Workplane().sphere(0.5),
+    # outlines of a revolved spline profile come out of HLR as degree 4-8 B-splines (review #1)
+    lambda cq: cq.Workplane("XZ").moveTo(0, 0).lineTo(1, 0).spline([(1.2, 0.5), (0.6, 1.2)], includeCurrent=True)
+    .lineTo(0, 1.2).close().revolve(360, (0, 0, 0), (0, 1, 0)),
+    # a closed (periodic) spline profile (review #2)
+    lambda cq: cq.Workplane().spline([(2, 0), (1.5, 1.2), (0, 1.6), (-1.4, 1), (-2, 0), (-1, -1.5), (0.5, -1.4)],
+                                     periodic=True).close().extrude(1).faces(">Z").workplane().hole(0.5),
 ])
 def test_projected_parts_roundtrip(tmp_path, make):
     import cadquery as cq

@@ -29,11 +29,17 @@ Edge JSON: `edges[i]` matches the i-th `<path>` in the SVG. Each edge has a `typ
 (`sharp` for a model edge, `outline` for a silhouette). Arc angles grow clockwise on screen (the y-down
 frame); ellipse angles are parametric, from the major axis. `junctions` lists where edges meet:
 `corner` (endpoints meet) or `T` (an endpoint lies on another edge). `bspline` edges with
-`"approx": true` were fitted to an unusual curve type.
+`"approx": true` were fitted to an unusual curve type. B-splines of degree > 3 are exact in the JSON
+and fitted with cubics (≤ 1e-6) in the SVG, since SVG only has cubic curves.
+
+Known label quirk: when a cylinder's seam lies exactly on its silhouette (an axis-aligned cylinder in
+the front/top/right views), that one side line is labelled `sharp` instead of `outline`. The line
+itself is correct.
 
 Part statuses: `ok`, or `skipped:` + `load_failed`, `no_solid`, `multi_body`, `trivial` (plain box or
 ≤ 3 faces), `duplicate` (same geometry earlier in the shard), `empty_view`, `too_dense` (> 400 edges
-in a view), `timeout` (> 60 s), `crash`, `error:<type>`. After finalize also `duplicate_cross`
+in a view), `inconsistent` (an SVG did not trace its JSON edges within 1e-4), `timeout` (> 60 s),
+`crash`, `error:<type>`. After finalize also `duplicate_cross`
 (same ABC id or geometry as a part kept from another shard or source; ABC wins).
 
 ## Running
@@ -52,9 +58,18 @@ python -m cad_trials.drawings.finalize <out>
 python -m cad_trials.drawings.contact_sheet <out> --source abc
 python -m cad_trials.drawings.contact_sheet <out> --source deepcad
 
-# 4. rough sketches for fine-tuning (see README.md); e.g. oblique views only:
-python cad-trials/synthetic/make_rough.py <out> <repo>/data/full --exclude-views front,top,right
+# 4. rough sketches for fine-tuning (see README.md), one split at a time, kept parts only;
+#    e.g. oblique views only:
+python cad-trials/synthetic/make_rough.py <out> <repo>/data/train \
+    --parts <out>/parts.csv --split train --exclude-views front,top,right
 ```
+
+The job uses 32 shards (`NSHARDS` in the script, matching `--array 0-31`). To rerun only some
+tasks, `sbatch --array=5,17 ...` keeps the shard count at 32. The exporter records the shard count in
+`<out>/<source>/nshards.txt` and refuses to run into the same folder with a different count.
+
+Without `--parts`, `make_rough.py` takes every SVG under the folder, including duplicates removed by
+`finalize`, all splits mixed together, and any `<id>.tmp` folder left by a killed shard.
 
 Note: the exporter runs parts in a separate "spawn" worker process, so call it via
 `python -m cad_trials.drawings.export` or from a script file; running it from code fed to Python on
