@@ -30,6 +30,19 @@ cd "$(git rev-parse --show-toplevel)"
 # Set up Python path and conda
 export PYTHONPATH="$PWD/cad-trials:$PYTHONPATH"
 module load miniconda 2>/dev/null || true
+if ! command -v conda >/dev/null 2>&1; then
+    # CPU nodes have no miniconda module: use the conda that submitted the job, or a usual install
+    for f in "${CONDA_EXE%/bin/conda}/etc/profile.d/conda.sh" \
+             "$HOME/miniconda3/etc/profile.d/conda.sh" \
+             "$HOME/anaconda3/etc/profile.d/conda.sh" \
+             "$HOME/miniforge3/etc/profile.d/conda.sh"; do
+        if [ -f "$f" ]; then source "$f"; break; fi
+    done
+fi
+if ! command -v conda >/dev/null 2>&1; then
+    echo "conda not found: submit from a shell where 'conda activate probe-common' works" >&2
+    exit 1
+fi
 eval "$(conda shell.bash hook)"
 conda activate probe-common
 
