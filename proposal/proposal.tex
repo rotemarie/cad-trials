@@ -9,6 +9,7 @@
 \usepackage[utf8]{inputenc}
 \usepackage{setspace}
 \usepackage{enumitem}
+\usepackage{graphicx}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning}
 \usepackage[hidelinks]{hyperref}
@@ -33,7 +34,8 @@ Engineers often begin a design as a freehand sketch, but turning that sketch
 into CAD is still done by hand. This thesis develops a pipeline that converts a
 raster freehand sketch of a mechanical part into an editable 2D CAD drawing:
 precise geometric primitives, such as lines, arcs and circles, linked by
-constraints that capture the designer's intent. The pipeline has two stages.
+constraints that capture the designer's intent. The pipeline has two stages
+(Figure~\ref{fig:main}).
 First, an existing deep vectorization method recovers clean strokes from the
 raster sketch. Second, a conversion stage, which we call cadification, turns
 those strokes into parametric primitives and constraints. We study the pipeline
@@ -44,6 +46,22 @@ that have no CAD ground truth.
 \end{abstract}
 
 \section{Background}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/main_figure.pdf}
+  \caption{Overview. (a)~A real hand-drawn sketch of a pillow block from
+  CADSketchNet. (b)~The strokes recovered by an existing deep vectorization
+  method~\citep{yan2024deepsketch}: clean curves, but no primitives,
+  constraints or connectivity. (c)~The intended output of this thesis: an
+  editable 2D CAD drawing whose lines and ellipses are linked by constraints
+  that hold in an oblique view (parallel, concentric, tangent, coincident).
+  Panel~(c) is an illustration, made by modelling the part and projecting it
+  from the sketch's viewpoint; it is not output of the method. Bottom: training
+  pairs are generated from 3D CAD parts. Each part's projected drawing gives
+  exact primitives, and a roughened copy gives a sketch-like input.}
+  \label{fig:main}
+\end{figure}
 
 A freehand sketch is imprecise: lines wobble, strokes overlap or fail to meet,
 and one intended line may be drawn as several strokes. A CAD drawing is the
@@ -57,7 +75,11 @@ Vectorization converts a raster drawing into curves. \citet{yan2024deepsketch}
 treat centerline extraction as implicit surface extraction from a learned
 unsigned distance field, which handles the overlapping and broken strokes
 typical of rough sketches. Vectorization alone produces free-form curves,
-however, not CAD primitives or constraints.
+however, not CAD primitives or constraints. SwiftSketch~\citep{arar2025swiftsketch}
+goes the other way, generating vector sketches from photographs with a diffusion
+model in under a second. Its sketches are abstract, artistic renderings with a
+fixed number of strokes, so they summarize an image rather than trace precise
+geometry.
 
 \paragraph{Parametric CAD sketch inference.}
 SketchGraphs~\citep{seff2020sketchgraphs} provides about 15 million parametric
@@ -69,11 +91,21 @@ and can be conditioned on images of hand-drawn sketches.
 PICASSO~\citep{karadeniz2025picasso} infers primitives from precise or
 hand-drawn sketch images using a rendering-based self-supervised loss, and
 DAVINCI~\citep{karadeniz2024davinci} predicts primitives and constraints jointly
-in a single stage. These methods take raster images as input. Their hand-drawn
+in a single stage. SketchDNN~\citep{chereddy2025sketchdnn} generates SketchGraphs
+sketches with a diffusion model that predicts primitive types and parameters
+together, but it generates unconditionally and does not output constraints.
+These methods take raster images as input. Their hand-drawn
 inputs are mostly synthetic perturbations of CAD sketches, and they are trained
 on 2D profiles of the kind found in SketchGraphs.
 
-\paragraph{Sketch-conditioned 3D generation.}
+\paragraph{3D CAD generation.}
+DeepCAD~\citep{wu2021deepcad} treats a CAD model as a sequence of sketch and
+extrude commands and generates it with a Transformer, trained on a dataset of
+about 178,000 Onshape models that later work reuses.
+BrepGen~\citep{xu2024brepgen} instead generates the boundary representation
+directly, denoising faces, edges and vertices as a tree with a diffusion model,
+and is the first to produce free-form curved surfaces. Both generate shapes
+unconditionally or from 3D input, not from drawings.
 CLR-Wire~\citep{ma2025clrwire} encodes 3D curve wireframes as curve geometry
 together with an adjacency list of shared endpoints, and generates them with
 flow matching. It can be conditioned on a sketch, but the sketch is reduced to
@@ -81,6 +113,19 @@ a single global image feature, and the authors note that this loses local
 geometric detail. Its sketches are also computer renders, not hand drawings.
 The result follows the overall structure of the drawing rather than the lines
 actually drawn, which is what a CAD drawing must reproduce.
+
+\paragraph{Drawings to CAD.}
+Several methods convert drawings into CAD models directly.
+Free2CAD~\citep{li2022free2cad} groups the pen strokes of a freehand drawing into
+parts and maps each group to a CAD command. It needs the order in which strokes
+were drawn and a known camera, and it is trained on synthetic drawings.
+Drawing2CAD~\citep{qin2025drawing2cad} translates vector engineering drawings in
+SVG into sketch and extrude sequences, using about 158,000 drawings rendered from
+DeepCAD models. Its inputs are exact projections, not sketches.
+Sketch2CAD~\citep{yang2023sketch2cad} predicts the type, pose and size of simple
+objects from a single wireframe image and rebuilds them in Rhino, but fails on
+complex scenes. All three output 3D models, and none takes a raster hand drawing
+of a mechanical part as input.
 
 \paragraph{Real sketch data.}
 Real mechanical sketches are scarce. CADSketchNet~\citep{manda2021cadsketchnet}
@@ -92,12 +137,17 @@ SketchCleanGAN~\citep{manda2022sketchcleannet,kosalaraman2024sketchcleangan}
 add clean sketches traced by hand from the same 801 models, but their training
 inputs are computer-generated sketches, not the hand-drawn ones. No public
 release pairs a real hand-drawn sketch with a clean counterpart.
+OrthoCAD-322K~\citep{mahajan2025orthocad} pairs about 322,000 vector orthographic
+drawings (DXF) with 3D CAD models and retrieves the model that matches a drawing.
+Its drawings are precise CAD exports, and retrieval returns an existing model
+rather than an editable drawing of the input.
 
 \paragraph{Gap.}
 Existing CAD sketch methods are trained and tested on clean profiles or
 synthetic perturbations of them, while real sketches of mechanical parts are
 drawn as views of 3D objects. Vectorization methods produce clean curves but stop
-short of CAD primitives and constraints. We found no work that connects the two
+short of CAD primitives and constraints. Drawing-to-CAD methods assume exact
+vector drawings or ordered pen strokes, and they target 3D models. We found no work that connects the two
 and evaluates the result on real hand-drawn mechanical sketches.
 
 \section{Methodology}
