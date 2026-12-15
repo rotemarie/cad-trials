@@ -1,0 +1,96 @@
+# Thesis encyclopedia
+
+The single place to catch up on the thesis: the idea, the pieces, the data, the literature and the
+vocabulary. Start here every session. Code-level runbooks stay next to the code and are linked from
+these pages.
+
+*Started 2026-12-15. Update the "Last updated" line of a page whenever you change it.*
+
+## The project in one paragraph
+
+**Freehand sketch of a mechanical part → editable 2D CAD drawing.** The input is a raster image of a
+hand-drawn sketch, usually a 3/4 view of a 3D part (real examples: CADSketchNet). The output is a set
+of exact **primitives** (lines, arcs, circles, ellipses) plus the **constraints** between them
+(these meet, these are parallel, this is tangent to that), so the drawing can be edited without losing
+its intent. Rotem Arie, advisor Andrei Sharf, Mechanical Engineering, Ben-Gurion University. The
+formal statement is [`proposal/proposal.tex`](../proposal/proposal.tex).
+
+```
+raster sketch ──► 1. VECTORIZATION ──► clean vector strokes ──► 2. CADIFICATION ──► 2D CAD drawing
+                  existing method,                              the thesis's own
+                  fine-tuned                                    contribution
+                       ▲                                              ▲
+                       └──────── synthetic training pairs ────────────┘
+                                 (3D CAD parts → exact 2D drawings → roughened)
+```
+
+A 3D branch (sketch → 3D CAD model) may be added later. Earlier 3D attempts are archived in
+[`archive/3d-pipeline/`](../archive/3d-pipeline/README.md).
+
+## Research questions (from the proposal)
+
+- **RQ1.** How well does deep vectorization recover the intended strokes of real mechanical
+  sketches, how much does fine-tuning on synthetic pairs help, and which remaining errors matter for
+  cadification?
+- **RQ2.** How should vectorized strokes become CAD primitives and constraints? Compared: geometric
+  fitting, image-based baselines (PICASSO, DAVINCI), a learned stroke-to-CAD model.
+- **RQ3.** How do we evaluate on real sketches that have no ground truth? Planned: fidelity to the
+  drawn strokes, validity, simplicity, plus a small hand-annotated subset.
+
+## Status board
+
+| Piece | Status (2026-12-15) | Page |
+|---|---|---|
+| Vectorizer (Deep Sketch Vectorization) | Running on the cluster. Baseline measured on 84 real sketches; 768 px chosen. Fine-tuning not run yet. | [pieces/vectorizer.md](pieces/vectorizer.md) |
+| Synthetic rough-sketch generator (`make_rough.py`) | Built and checked on 19 drawings. Not yet run at scale. | [pieces/vectorizer.md](pieces/vectorizer.md#fine-tuning-data-the-synthetic-rough-sketch-generator) |
+| Drawing exporter (3D CAD → labelled 2D drawings) | Built. Pilot done: 11,232 parts × 5 views from ABC + DeepCAD. | [pieces/drawing-exporter.md](pieces/drawing-exporter.md) |
+| Cadification | Not started. Design is the main open question. | — |
+| Evaluation protocol | Planned in the proposal; nothing built. | — |
+
+## Pages
+
+| Page | What it answers |
+|---|---|
+| [datasets.md](datasets.md) | What each dataset is, how they relate, sample images, what we did with each, and where the files are |
+| [pieces/vectorizer.md](pieces/vectorizer.md) | The vectorization paper explained, our setup, the failure catalogue and its results, the fine-tuning plan and its data generator |
+| [pieces/drawing-exporter.md](pieces/drawing-exporter.md) | How 3D parts become exact, labelled 2D drawings, what the labels are, and pilot results |
+| [literature.md](literature.md) | Every paper we cite, explained plainly, and the role each plays for us |
+| [file-types.md](file-types.md) | What each file format actually contains (PNG, SVG, STEP, STL, our JSON, …) and the 2D/3D representation vocabulary |
+
+## Open questions (sent to Andrei, December 2026)
+
+From [`related_work/advisor_update_2026-12.md`](../related_work/advisor_update_2026-12.md):
+
+1. Is fine-tuning the vectorizer worth the GPU time, or use it as released at 768 px and move to
+   cadification? Proposed: one timeboxed round.
+2. Is CAD-VGDrawing enough as the clean source, or should complex ABC parts be used? *(Since then: the
+   drawing exporter produces ABC drawings, so both are available.)*
+3. Where should cadification start? Proposed: a geometric fitting baseline, beginning by rebuilding
+   which strokes meet.
+4. Is the evaluation plan for real sketches convincing?
+
+## Where things live in the repo
+
+| Path | Contents |
+|---|---|
+| `proposal/` | The research proposal (LaTeX) and its bibliography |
+| `related_work/` | Advisor updates and summaries, LaTeX related-work drafts |
+| `cad-trials/cad_trials/drawings/` | Drawing exporter code |
+| `cad-trials/synthetic/` | Rough-sketch generator and the export runbook (`EXPORT.md`) |
+| `cad-trials/catalogue/` | Vectorizer failure catalogue: scripts, metric tables |
+| `cad-trials/envs/` | Environment setup notes (`probe-common`, `deep-sketch-vectorization`) and figures (`assets/`) |
+| `cad-trials/slurm/` | Cluster job scripts for the exporter |
+| `docs/superpowers/` | Design specs and implementation plans |
+| `data/` (not in git) | Local downloads: ABC chunk 0000, DeepCAD JSON, contact sheets |
+| `archive/` | Superseded work, kept for the record |
+
+## How to keep this up to date
+
+- New finding, result or decision → add it to the page it belongs to, with the date, and update the
+  status board above if a piece changed state.
+- New paper → [literature.md](literature.md): plain summary plus its role for us.
+- New dataset or derived dataset → [datasets.md](datasets.md).
+- New piece of the pipeline → a new file in `pieces/`, linked from the status board.
+- New file format → [file-types.md](file-types.md).
+- Superseded work → move it under `archive/` with a README saying what it was and why it stopped.
+- Images go in `encyclopedia/assets/` (or reuse `cad-trials/envs/assets/`).

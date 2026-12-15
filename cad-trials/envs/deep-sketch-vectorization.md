@@ -4,7 +4,7 @@ Cluster setup for **Deep Sketch Vectorization** (`Nauhcnay/Deep-Sketch-Vectoriza
 SIGGRAPH 2024, Chuan Yan, Yong Li, Deepali Aneja, Matthew Fisher, Edgar Simo-Serra,
 Yotam Gingold — https://cragl.cs.gmu.edu/sketchvector/). This is the front-end of
 the thesis pipeline: rough/freehand geometric sketch → clean precise vector line
-drawing, feeding into Drawing2CAD. **This is the version that actually works** —
+drawing, feeding into cadification. **This is the version that actually works** —
 see `virtual_sketching.md`-equivalent notes below for the two earlier candidates
 that didn't (kept for the record, not for reuse).
 
@@ -109,7 +109,7 @@ flame trail all faithfully preserved.**
 |---|---|
 | ![input](assets/deepsketch_rocket_input.png) | ![output](assets/deepsketch_rocket_final.png) |
 
-Full writeup/comparison also in `../../PROJECT_SUMMARY.md`.
+Full write-up: `../../encyclopedia/pieces/vectorizer.md`.
 
 Ran in CPU mode (`log: work mode is set to cpu` — the script's default unless a
 GPU flag is passed explicitly; didn't block a successful real-size run for one
@@ -129,7 +129,7 @@ spot-checking individual results, not for batch generation.
 
 ## Where this fits
 
-This is the first stage of the full pipeline: **freehand/rough geometric
-sketch → (this tool) → clean vector line drawing → Drawing2CAD → CAD operation
-sequence**, with GIFT fixing Drawing2CAD's training. See
-`../../PROJECT_SUMMARY.md` for the full plan.
+This is the first stage of the pipeline: **freehand sketch → (this tool) → clean
+vector strokes → cadification (2D CAD)**. See `../../encyclopedia/README.md` for the
+current plan. (The earlier Drawing2CAD + GIFT plan is archived in
+`../../archive/3d-pipeline/`.)

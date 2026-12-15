@@ -92,7 +92,7 @@ target domain:
 
 | Dataset-A (computer-generated, 58,696 sketches) | Dataset-B (real hand-drawn, 801 sketches) |
 |---|---|
-| ![Dataset-A](cad-trials/envs/assets/cadsketchnet_compgen.png) | ![Dataset-B](cad-trials/envs/assets/cadsketchnet_handdrawn.png) |
+| ![Dataset-A](../../cad-trials/envs/assets/cadsketchnet_compgen.png) | ![Dataset-B](../../cad-trials/envs/assets/cadsketchnet_handdrawn.png) |
 
 ### What the pairing actually is (verified by downloading both, 2026-11-18)
 
@@ -113,7 +113,7 @@ documentation. Real structure found:
 
 | Dataset-B example (real hand-drawn, "Nuts/001_1.png") | SketchCleanNet example (hand-traced clean, "88.png") |
 |---|---|
-| ![rough](cad-trials/envs/assets/cadsketchnet_b_example.png) | ![clean](cad-trials/envs/assets/sketchcleannet_gt_example.png) |
+| ![rough](../../cad-trials/envs/assets/cadsketchnet_b_example.png) | ![clean](../../cad-trials/envs/assets/sketchcleannet_gt_example.png) |
 
 **These two images are *not* a verified matched pair** — pulled to show each
 side's real style (rough hand-drawn vs. precise hand-traced), not the same
@@ -134,7 +134,7 @@ comes up later.
 
 ## How Drawing2CAD actually works, visually
 
-![Drawing2CAD method figure](cad-trials/envs/assets/drawing2cad_teaser.png)
+![Drawing2CAD method figure](../../cad-trials/envs/assets/drawing2cad_teaser.png)
 
 The method treats both sides as the same kind of problem: a sequence of
 parametrized drawing commands. Top half: an SVG vector drawing is just a
@@ -159,7 +159,7 @@ rough pencil sketch and produced a clean, accurate vector line drawing:
 
 | Input (rough pencil sketch) | Output (clean vector lines) |
 |---|---|
-| ![input](cad-trials/envs/assets/deepsketch_rocket_input.png) | ![output](cad-trials/envs/assets/deepsketch_rocket_final.png) |
+| ![input](../../cad-trials/envs/assets/deepsketch_rocket_input.png) | ![output](../../cad-trials/envs/assets/deepsketch_rocket_final.png) |
 
 Nose cone, circular window, body panel lines, fin, and the jagged flame trail
 are all faithfully preserved from the original pencil sketch into clean,

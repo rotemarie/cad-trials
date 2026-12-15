@@ -41,7 +41,7 @@ Harness for reproducing and extending the CAD design task benchmarks.
 
 ## Environment Setup
 
-See [`envs/probe-common.md`](envs/probe-common.md) for:
+See [`envs/probe-common.md`](../../../cad-trials/envs/probe-common.md) for:
 - **Cluster** (canonical): Python 3.11, cadquery 2.5.2, numpy 2.2.0, trimesh 4.5.3
 - **Local dev** (macOS): Python 3.12, cadquery 2.8.0, numpy 2.2.6, trimesh 4.5.3
 
@@ -199,11 +199,11 @@ This is the end-to-end workflow to run all models (cadrille_img, cadrille_pc, ca
 One-time environment setup. These files are prose runbooks, not scripts — **follow
 the steps in** each, don't try to execute the file:
 
-- [`cad-trials/envs/probe-common.md`](envs/probe-common.md) — the `probe-common` env used by
+- [`cad-trials/envs/probe-common.md`](../../../cad-trials/envs/probe-common.md) — the `probe-common` env used by
   the prepare step, the report, and the test suite.
-- [`cad-trials/envs/cadrille.md`](envs/cadrille.md) — the `cadrille` env, for `cadrille_img`
+- [`cad-trials/envs/cadrille.md`](../envs/cadrille.md) — the `cadrille` env, for `cadrille_img`
   and `cadrille_pc`.
-- [`cad-trials/envs/cadrecode.md`](envs/cadrecode.md) — the `cadrecode` env, for `cadrecode`.
+- [`cad-trials/envs/cadrecode.md`](../envs/cadrecode.md) — the `cadrecode` env, for `cadrecode`.
 
 ### Step 1: Prepare reference-part inputs (CPU-only, ~few minutes)
 
