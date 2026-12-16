@@ -24,6 +24,13 @@ raster sketch ──► 1. VECTORIZATION ──► clean vector strokes ──�
                                  (3D CAD parts → exact 2D drawings → roughened)
 ```
 
+![Proposal Figure 1](assets/proposal_main_figure.png)
+*The proposal's Figure 1 (2026-12-15). (a) A real CADSketchNet sketch of a pillow block. (b) The
+vectorizer's output: clean curves, no primitives, constraints or connectivity. (c) The intended output,
+illustrated (not produced by any method yet): lines and ellipses linked by constraints. Bottom: how
+training pairs are made from 3D parts (projection → roughening). Source:
+[`proposal/figures/make_main_figure.py`](../proposal/figures/make_main_figure.py).*
+
 A 3D branch (sketch → 3D CAD model) may be added later. Earlier 3D attempts are archived in
 [`archive/3d-pipeline/`](../archive/3d-pipeline/README.md).
 
