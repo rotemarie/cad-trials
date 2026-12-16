@@ -103,7 +103,7 @@ It is a fallback, not the default, for three reasons:
   chosen in the catalogue, with a random offset. Drops slivers (short/long side < 0.1) and drawings with
   fewer than 2 strokes.
 - Writes the clean drawing to `svg/` at canvas coordinates (the training code ignores `viewBox`).
-- Renders 7 styles to `png/00`–`png/06`:
+- Renders 8 styles to `png/00`–`png/07`:
 
 | Folder | Style |
 |---|---|
@@ -114,10 +114,14 @@ It is a fallback, not the default, for three reasons:
 | 04 | tablet + wobble (≤2 px) + overshoot up to 8 px / undershoot up to 3 px at line ends |
 | 05 | tablet + partially retraced (doubled) strokes, 0.6–2 px apart |
 | 06 | tablet + small breaks (2–6 px) |
+| 07 | tablet sketch after Lee et al. 2019: wobble that grows with stroke length (a·log(1+length), a = 0.3–0.55, one value per drawing), long strokes drawn as 2+ overlapping pieces, random re-traces, lumpy closed loops that over- or under-close |
 
   Strokes are split at sharp corners with probability 0.6, mimicking pen lifts, so over- and
   undershoots also happen at corners.
-- Training targets always come from the clean SVG, so styles 04–06 teach the model to snap back
+- Style 07's offsets are taken along the clean curve's normals and clipped to 3.6 px, so its ink
+  stays inside the ~4.5 px band the training targets cover (overshoots past line ends excepted).
+  Its roughness is tuned by eye against CADSketchNet, not yet measured.
+- Training targets always come from the clean SVG, so styles 04–07 teach the model to snap back
   to the clean line: close small gaps, trim overshoots, merge doubled lines. These are the failures
   found in `../catalogue/README.md`.
 - Output names are 7-digit integers, because the repo's `utils/ndc_tools.py` parses names with `int()`.

@@ -26,6 +26,7 @@ STYLES = {
     4: "tablet + wobble + over/undershoot",
     5: "tablet + doubled strokes",
     6: "tablet + breaks",
+    7: "tablet sketch: length-scaled wobble, split and re-traced strokes, lumpy loops (Lee et al. 2019)",
 }
 
 
@@ -138,6 +139,101 @@ def breaks(p, rng, per_px=1 / 150):
     return pieces
 
 
+# --- style 07: sketching after Lee et al. 2019 ("Unpaired Sketch-to-Line Translation via Synthesis
+# of Sketches"): each stroke deviates by an amount that grows with its length, long strokes are
+# drawn as several independently perturbed pieces, and some pieces are traced more than once.
+# Offsets are measured along the clean curve's normals and clipped to SKETCH_BAND, so the ink stays
+# inside the ~4.5 px band the training targets cover; overshoots past a line's ends are allowed.
+SKETCH_BAND = 3.6  # px
+SKETCH_A = (0.3, 0.55)  # wobble amplitude = a * log(1 + length in px)
+
+
+def _length(p):
+    return float(np.linalg.norm(np.diff(p, axis=0), axis=1).sum())
+
+
+def _is_closed(p):
+    return len(p) > 8 and np.linalg.norm(p[0] - p[-1]) < 1.0
+
+
+def _periodic_noise(n, rng, amp):
+    """Smooth closed-loop noise: a few low lobes (2-4 per turn), as in lumpy hand-drawn ellipses."""
+    t = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    out = sum(rng.normal(0, 1) * np.sin(k * t + rng.uniform(0, 2 * np.pi)) for k in range(2, 5))
+    return amp * out / (np.abs(out).max() + 1e-9)
+
+
+def sketch_pieces(p, rng):
+    """Split a long open stroke into pieces that overlap or leave a small gap (< 3 px) at each join."""
+    L = _length(p)
+    if _is_closed(p) or L < 60:
+        return [p]
+    m = min(1 + rng.poisson(0.8 if L < 200 else 1.5), int(L // 40))
+    if m <= 1:
+        return [p]
+    n = len(p)
+    cuts = np.sort(rng.uniform(0.15, 0.85, m - 1)) * n
+    bounds = [0] + [int(c) for c in cuts] + [n]
+    pieces = []
+    for i in range(m):
+        a, b = bounds[i], bounds[i + 1]
+        if i > 0:  # join with the previous piece: overlap up to 5 px or a gap up to 3 px (0.5 px samples)
+            a = int(np.clip(a - rng.uniform(-6, 10), 0, n - 2))
+        if b - a >= 4:
+            pieces.append(p[a:b])
+    return pieces
+
+
+def _move_end(p, rng, lo=-2.5, hi=6.0):
+    """Overshoot (extend along the end tangent) or undershoot (trim) the last end by lo..hi px."""
+    delta = rng.uniform(lo, hi)
+    if delta >= 0:
+        a, b = p[-1], p[max(-5, -len(p))]
+        t = (a - b) / (np.linalg.norm(a - b) + 1e-9)
+        return np.vstack([p, a + t * np.linspace(0, delta, max(2, int(delta / 0.5)))[1:, None]])
+    k = int(-delta / 0.5)
+    return p[:len(p) - k] if len(p) > 2 * k + 4 else p
+
+
+def _offset(q, off):
+    return q + normals(q) * np.clip(off, -SKETCH_BAND, SKETCH_BAND)[:, None]
+
+
+def sketch_stroke(p, rng, a=None):
+    """One clean stroke → list of polylines drawn the way a person sketches it."""
+    a = rng.uniform(*SKETCH_A) if a is None else a
+    closed = _is_closed(p)
+    if closed:  # start somewhere else on the loop, and over- or under-close it
+        p = np.roll(p[:-1] if np.linalg.norm(p[0] - p[-1]) < 1e-6 else p, -rng.integers(0, len(p) - 1), axis=0)
+        extra = int(rng.uniform(-6, 14) / 0.5)
+        p = np.vstack([p, p[:extra]]) if extra > 0 else p[:len(p) + extra]
+    out = []
+    pieces = [p] if closed else sketch_pieces(p, rng)  # a loop is drawn in one go
+    for k, q in enumerate(pieces):
+        n = len(q)
+        amp = min(a * np.log1p(_length(q)), SKETCH_BAND - 0.4)
+        if closed:
+            off = _periodic_noise(n, rng, amp)
+        else:
+            off = smooth_noise(n, rng, n / rng.uniform(1.5, 3.0), amp / 2)
+        line = _offset(q, off)
+        if not closed:  # over/undershoot only at the stroke's own ends, not at joins between pieces
+            if k == 0:
+                line = _move_end(line[::-1], rng)[::-1]
+            if k == len(pieces) - 1:
+                line = _move_end(line, rng)
+        out.append(line)
+        for _ in range(min(rng.poisson(0.35), 2)):  # re-trace part of the piece, slightly off
+            i0 = rng.integers(0, max(1, n // 3))
+            i1 = rng.integers(min(n, i0 + n // 2), n + 1)
+            if i1 - i0 < 4:
+                continue
+            shift = rng.uniform(-1.4, 1.4)
+            redo = off[i0:i1] + shift + smooth_noise(i1 - i0, rng, (i1 - i0) / 2, 0.4)
+            out.append(_offset(q[i0:i1], redo))
+    return out
+
+
 def draw(canvas, p, widths):
     q = np.round(p * SS * 16).astype(np.int32)  # cv2 fixed-point coords (shift=4)
     for i in range(len(q) - 1):
@@ -155,6 +251,7 @@ def grain(shape, rng, strength):
 def render(strokes, canvas_px, style, rng):
     big = np.zeros((canvas_px * SS, canvas_px * SS), np.uint8)
     tablet = style >= 3
+    sketch_a = rng.uniform(*SKETCH_A) if style == 7 else None  # one hand per drawing
     if style == 0:
         base_w, ink = rng.uniform(0.8, 2.0), rng.uniform(0, 40)
     elif style == 1:
@@ -166,7 +263,7 @@ def render(strokes, canvas_px, style, rng):
     for p in strokes:
         if style == 4:
             p = change_ends(wobble(p, rng, rng.uniform(0.3, 2.0)), rng)
-        pieces = breaks(p, rng) if style == 6 else [p]
+        pieces = breaks(p, rng) if style == 6 else sketch_stroke(p, rng, sketch_a) if style == 7 else [p]
         for q in pieces:
             n = len(q)
             w = np.full(n, base_w * rng.uniform(0.85, 1.15))
