@@ -27,6 +27,7 @@ STYLES = {
     5: "tablet + doubled strokes",
     6: "tablet + breaks",
     7: "tablet sketch: length-scaled wobble, split and re-traced strokes, lumpy loops (Lee et al. 2019)",
+    8: "Lee et al. 2019 line augmentation as described: quadratic Beziers, control-point noise, M_c x M_s",
 }
 
 
@@ -237,6 +238,84 @@ def sketch_stroke(p, rng, a=None):
     return out
 
 
+# --- style 08: Lee et al. 2019's rule-based line augmentation, as the paper describes it (no code
+# was released). Each stroke is a chain of quadratic Beziers; each curve s is cut evenly into M_c
+# pieces and drawn M_s times, every piece with Gaussian noise of std alpha * log(length(s)) added to
+# its three control points; M_c, M_s ~ Poisson(3) (0 read as 1), alpha in {30, 40, 50}. The paper
+# does not give the units of alpha * log(length); LEE_SCALE maps it to px on our 768 px canvas and
+# is our choice, calibrated by eye and by how much ink leaves the training targets' band.
+# Not included: their background colour / illumination changes and hatch-filled regions (the
+# vectorizer's training code adds paper texture itself; hatching is not how CAD parts are sketched).
+LEE_ALPHAS = (30, 40, 50)
+LEE_SCALE = 0.01  # 0.6% of ink outside the 4.5 px band on our 7-drawing check; 0.02 -> 6%, 0.04 -> 19%
+LEE_FIT_TOL = 0.4  # px, quadratic fit tolerance
+
+
+def bezier2(c, n):
+    t = np.linspace(0, 1, n)[:, None]
+    return (1 - t) ** 2 * c[0] + 2 * (1 - t) * t * c[1] + t ** 2 * c[2]
+
+
+def _fit_quadratic(p):
+    """Least-squares quadratic Bezier with fixed ends, chord-length parameters; (control pts, max error)."""
+    cum = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+    t = (cum / max(cum[-1], 1e-12))[:, None]
+    w = 2 * (1 - t) * t
+    r = p - (1 - t) ** 2 * p[0] - t ** 2 * p[-1]
+    ww = float((w * w).sum())
+    c1 = (w * r).sum(0) / ww if ww > 1e-9 else (p[0] + p[-1]) / 2  # 2-point stroke: a straight segment
+    c = np.array([p[0], c1, p[-1]])
+    err = np.linalg.norm((1 - t) ** 2 * c[0] + w * c[1] + t ** 2 * c[2] - p, axis=1).max()
+    return c, err
+
+
+def to_quadratics(p, tol=LEE_FIT_TOL):
+    c, err = _fit_quadratic(p)
+    if err <= tol or len(p) < 7:
+        return [c]
+    m = len(p) // 2
+    return to_quadratics(p[:m + 1], tol) + to_quadratics(p[m:], tol)
+
+
+def _quad_length(c):
+    return _length(bezier2(c, 64))
+
+
+def split_quadratic(c, k):
+    """k pieces of equal parameter span (de Casteljau)."""
+    def B(t):
+        return (1 - t) ** 2 * c[0] + 2 * (1 - t) * t * c[1] + t ** 2 * c[2]
+
+    out = []
+    for a, b in zip(np.linspace(0, 1, k + 1)[:-1], np.linspace(0, 1, k + 1)[1:]):
+        dB = 2 * ((1 - a) * (c[1] - c[0]) + a * (c[2] - c[1]))
+        out.append(np.array([B(a), B(a) + (b - a) / 2 * dB, B(b)]))
+    return out
+
+
+def perturb_quadratic(c, rng, alpha, scale, length=None):
+    L = _quad_length(c) if length is None else length
+    sigma = scale * alpha * np.log(max(L, 1.0))
+    return c + rng.normal(0, sigma, (3, 2))
+
+
+def lee_counts(rng):
+    return max(1, int(rng.poisson(3))), max(1, int(rng.poisson(3)))
+
+
+def lee_stroke(p, rng, alpha, scale=None):
+    scale = LEE_SCALE if scale is None else scale
+    out = []
+    for c in to_quadratics(p):
+        mc, ms = lee_counts(rng)
+        pieces = split_quadratic(c, mc)
+        for _ in range(ms):
+            for piece in pieces:
+                q = perturb_quadratic(piece, rng, alpha, scale)
+                out.append(bezier2(q, max(8, int(_quad_length(q) / 0.5))))
+    return out
+
+
 # --- --sketch-geometry: large-scale imprecision of the drawing itself (bowed lines, lumpy loops,
 # drifting proportions). Applied before the target SVG is written, so target and every style share
 # it; cadification gets the exact geometry back through the index's canvas transform. Every step
@@ -443,6 +522,7 @@ def render(strokes, canvas_px, style, rng):
     big = np.zeros((canvas_px * SS, canvas_px * SS), np.uint8)
     tablet = style >= 3
     sketch_a = rng.uniform(*SKETCH_A) if style == 7 else None  # one hand per drawing
+    lee_alpha = float(rng.choice(LEE_ALPHAS)) if style == 8 else None
     if style == 0:
         base_w, ink = rng.uniform(0.8, 2.0), rng.uniform(0, 40)
     elif style == 1:
@@ -454,7 +534,8 @@ def render(strokes, canvas_px, style, rng):
     for p in strokes:
         if style == 4:
             p = change_ends(wobble(p, rng, rng.uniform(0.3, 2.0)), rng)
-        pieces = breaks(p, rng) if style == 6 else sketch_stroke(p, rng, sketch_a) if style == 7 else [p]
+        pieces = (breaks(p, rng) if style == 6 else sketch_stroke(p, rng, sketch_a) if style == 7
+                  else lee_stroke(p, rng, lee_alpha) if style == 8 else [p])
         for q in pieces:
             n = len(q)
             w = np.full(n, base_w * rng.uniform(0.85, 1.15))
@@ -491,6 +572,7 @@ def usable(strokes, aspect):
 
 
 def main():
+    global LEE_SCALE
     ap = argparse.ArgumentParser()
     ap.add_argument("svg_dir")
     ap.add_argument("out_dir")
@@ -503,12 +585,15 @@ def main():
                     help="parts.csv from cad_trials.drawings.finalize: use only kept parts (status ok); "
                          "the input must then be the exporter's <out> folder")
     ap.add_argument("--split", default="", help="with --parts: only parts of this split (train, val, test)")
+    ap.add_argument("--lee-scale", type=float, default=LEE_SCALE,
+                    help="style 08: px per unit of Lee et al.'s alpha * log(length) (our rescaling)")
     ap.add_argument("--sketch-geometry", action="store_true",
                     help="also make the large-scale geometry hand-drawn (bowed lines, lumpy loops, drifting "
                          "proportions); applied to the target SVG and every style")
     ap.add_argument("--exclude-views", default="",
                     help="comma-separated view names to skip, e.g. front,top,right (files view_<name>.svg)")
     a = ap.parse_args()
+    LEE_SCALE = a.lee_scale
 
     out = Path(a.out_dir)
     (out / "svg").mkdir(parents=True, exist_ok=True)
