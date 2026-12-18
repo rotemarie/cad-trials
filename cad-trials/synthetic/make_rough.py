@@ -204,11 +204,14 @@ def _offset(q, off):
 def sketch_stroke(p, rng, a=None):
     """One clean stroke → list of polylines drawn the way a person sketches it."""
     a = rng.uniform(*SKETCH_A) if a is None else a
+    if len(p) < 4 or _length(p) < 2.0:  # too small to sketch: draw as is
+        return [p]
     closed = _is_closed(p)
     if closed:  # start somewhere else on the loop, and over- or under-close it
         p = np.roll(p[:-1] if np.linalg.norm(p[0] - p[-1]) < 1e-6 else p, -rng.integers(0, len(p) - 1), axis=0)
         extra = int(rng.uniform(-6, 14) / 0.5)
-        p = np.vstack([p, p[:extra]]) if extra > 0 else p[:len(p) + extra]
+        # under-closing never removes more than a quarter of the loop (tiny holes kept > 1 point)
+        p = np.vstack([p, p[:extra]]) if extra > 0 else p[:max(len(p) + extra, (3 * len(p)) // 4)]
     out = []
     pieces = [p] if closed else sketch_pieces(p, rng)  # a loop is drawn in one go
     for k, q in enumerate(pieces):

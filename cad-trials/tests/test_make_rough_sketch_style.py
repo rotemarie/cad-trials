@@ -103,3 +103,18 @@ def test_closed_loops_are_one_smooth_stroke():
         assert mr._length(main) > 0.9 * 2 * np.pi * 120, seed
         r = np.linalg.norm(main - 300, axis=1) - 120
         assert np.abs(np.diff(r)).max() < 0.1, seed
+
+
+def test_tiny_strokes_never_crash_any_style():
+    # found on the cluster: style 07 under-closed a ~1 px loop down to < 2 points and crashed the
+    # whole shard; every style must cope with tiny loops and 2-3 point strokes
+    t = np.linspace(0, 2 * np.pi, 13)
+    tiny_loop = np.c_[100 + np.cos(t), 100 + np.sin(t)]
+    small_loop = circle(4)
+    two_pts = np.array([[200.0, 200.0], [200.6, 200.3]])
+    three_pts = np.array([[300.0, 300.0], [300.5, 300.2], [301.0, 300.1]])
+    strokes = [tiny_loop, small_loop, two_pts, three_pts]
+    for style in mr.STYLES:
+        for seed in range(60):
+            img = mr.render(strokes, 512, style, np.random.default_rng(seed))
+            assert img.shape == (512, 512, 4), (style, seed)
