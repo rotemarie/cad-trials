@@ -121,7 +121,19 @@ It is a fallback, not the default, for three reasons:
 - Style 07's offsets are taken along the clean curve's normals and clipped to 3.6 px, so its ink
   stays inside the ~4.5 px band the training targets cover (overshoots past line ends excepted).
   Its roughness is tuned by eye against CADSketchNet, not yet measured.
-- Training targets always come from the clean SVG, so styles 04–07 teach the model to snap back
+- `--sketch-geometry` makes the drawing's large-scale geometry hand-drawn too, before the target SVG
+  is written, so the target and all 8 styles share it (design:
+  `docs/superpowers/specs/2026-12-18-sketched-geometry-design.md`). Per drawing: lines bow (up to 2%
+  of their span, 8 px max), loops get 2–4 smooth lobes (3–6% of their radius) and a ±6% aspect
+  change, each corner moves by its own offset (0.4–0.9% of the drawing's size, at most 12% of its
+  shortest stroke), and a smooth global warp drifts proportions (1–2.5% of the size). Touching
+  strokes stay touching: bows and lumps are pinned where another stroke ends on them, loops that
+  share a centre distort together, and T-junction ends move with their host stroke. The target then
+  shows what the person meant to draw; the exact geometry stays in the exporter's JSON, reachable
+  through the index's canvas transform.
+- `index_<shard>.csv` has a header: `name, source, scale, offset_x, offset_y, sketch_geometry,
+  geo_seed`. Canvas px = source SVG units × scale + offset.
+- Training targets always come from the target SVG, so styles 04–07 teach the model to snap back
   to the clean line: close small gaps, trim overshoots, merge doubled lines. These are the failures
   found in `../catalogue/README.md`.
 - Output names are 7-digit integers, because the repo's `utils/ndc_tools.py` parses names with `int()`.

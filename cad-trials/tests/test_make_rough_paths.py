@@ -33,7 +33,7 @@ def run(src, out, *extra):
 
 def index_rows(out):
     with open(out / "index_00.csv") as f:
-        return list(csv.reader(f))
+        return [(r["name"], r["source"]) for r in csv.DictReader(f)]
 
 
 def test_same_stem_different_parts(tmp_path):  # Review Focus 5
