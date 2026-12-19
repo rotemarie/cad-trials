@@ -1,6 +1,6 @@
 # Datasets
 
-*Last updated: 2026-12-15*
+*Last updated: 2026-12-19*
 
 Every dataset we use or checked, how they relate, what one item looks like, what we did with it, and
 where the files are. Sources merged here: `cad-trials/synthetic/README.md`, `cad-trials/synthetic/EXPORT.md`,
@@ -212,14 +212,18 @@ contact sheets in `data/drawings/`.
 
 ## Our synthetic rough sketches
 
-**What.** Each clean SVG rendered as a fake hand sketch in 7 styles on a 768 px canvas, written in the
-layout the vectorizer's training code reads. The clean SVG is the answer. How it's made and checked:
+**What.** Each exported clean drawing rendered as a fake hand sketch in 9 styles on a 768 px canvas,
+in the layout the vectorizer's training code reads. With `--sketch-geometry` the drawing's
+large-scale geometry is made hand-drawn first (bowed lines, lumpy holes, shifted corners), for the
+target and every style alike; the exact geometry stays in the exporter's JSON, reachable through the
+index's canvas transform. How it's made and checked:
 [pieces/vectorizer.md](pieces/vectorizer.md#fine-tuning-data-the-synthetic-rough-sketch-generator).
 
-![Synthetic styles](../cad-trials/envs/assets/fig_synthetic_styles.png)
+![Clean vs fully sketched](assets/sketch_geometry_examples.png)
 
-**Status.** Checked on 19 CAD-VGDrawing drawings. Not yet generated at scale from the exported
-drawings. ~0.4 s and ~145 KB per drawing (all 7 styles), so 30–40k drawings is a few CPU-hours.
+**Status (2026-12-18).** Generated on the cluster for the **training split, oblique views only, with
+`--sketch-geometry`**: **19,750 drawings** (10,061 parts × 2 views, minus ~2% slivers), 9 styles each,
+in `/home/ariero/Deep-Sketch-Vectorization/data/full`. Validation split not generated yet.
 
 ---
 

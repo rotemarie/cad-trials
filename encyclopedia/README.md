@@ -46,10 +46,10 @@ A 3D branch (sketch → 3D CAD model) may be added later. Earlier 3D attempts ar
 
 ## Status board
 
-| Piece | Status (2026-12-15) | Page |
+| Piece | Status (2026-12-19) | Page |
 |---|---|---|
 | Vectorizer (Deep Sketch Vectorization) | Running on the cluster. Baseline measured on 84 real sketches; 768 px chosen. Fine-tuning not run yet. | [pieces/vectorizer.md](pieces/vectorizer.md) |
-| Synthetic rough-sketch generator (`make_rough.py`) | Built and checked on 19 drawings. Not yet run at scale. | [pieces/vectorizer.md](pieces/vectorizer.md#fine-tuning-data-the-synthetic-rough-sketch-generator) |
+| Synthetic rough-sketch generator (`make_rough.py`) | 9 styles incl. Lee et al. 2019 (style 08) and hand-drawn geometry (`--sketch-geometry`). Training set generated (2026-12-18): 19,750 drawings. | [pieces/vectorizer.md](pieces/vectorizer.md#fine-tuning-data-the-synthetic-rough-sketch-generator) |
 | Drawing exporter (3D CAD → labelled 2D drawings) | Built. Pilot done: 11,232 parts × 5 views from ABC + DeepCAD. | [pieces/drawing-exporter.md](pieces/drawing-exporter.md) |
 | Cadification | Not started. Design is the main open question. | — |
 | Evaluation protocol | Planned in the proposal; nothing built. | — |

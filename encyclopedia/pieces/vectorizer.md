@@ -1,6 +1,6 @@
 # Piece 1: Vectorizer (Deep Sketch Vectorization)
 
-*Last updated: 2026-12-15*
+*Last updated: 2026-12-19*
 
 **Job in the pipeline:** raster freehand sketch → clean vector strokes. Stage 1, shared by everything
 downstream.
@@ -136,46 +136,115 @@ junction gaps and close-line overlays (ink recall is saturated).
 
 ## Fine-tuning data: the synthetic rough-sketch generator
 
+*Section updated 2026-12-19.*
+
 **Why.** No real (rough, clean) pairs exist (see [datasets](../datasets.md#the-core-problem-the-data-has-to-solve)).
 The repo makes rough inputs with an Illustrator script, and we have no licence. Reading the script
 showed it changes only brush style and stroke width, never geometry, so we replaced it:
-[`cad-trials/synthetic/make_rough.py`](../../cad-trials/synthetic/make_rough.py).
+[`cad-trials/synthetic/make_rough.py`](../../cad-trials/synthetic/make_rough.py). It reads the clean
+SVGs from the [drawing exporter](drawing-exporter.md) (or CAD-VGDrawing) and writes the layout the
+vectorizer's training code expects: `svg/` (targets), `png/00`–`png/08` (rough inputs), `index_*.csv`.
 
-**What it does.**
-- Fits each clean SVG so its long side fills 60–90% of a **768 px** canvas, with a random offset.
-  Drops slivers (short/long side < 0.1) and drawings with fewer than 2 strokes.
-- Writes the clean drawing to `svg/` in canvas coordinates and 7 rough renderings to `png/00`–`png/06`:
+### The constraint that shapes everything
+
+The vectorizer's training targets only reach about **4.5 px** around each target line (at 768 px).
+Ink farther away than that is treated as background, so the model learns to erase it rather than
+snap it back to the line. So rough strokes must stay within ~4 px of their target, and a sketch can't
+be made to look hand-drawn by moving its lines far from perfect CAD geometry.
+
+### Two levels of roughness (2026-12-18)
+
+Style 07 alone still looked like CAD with a noisy line: perfectly parallel lines, true ellipses, exact
+proportions. Real CADSketchNet sketches differ mainly in **large-scale geometry**. The fix splits the
+roughness into two levels:
+
+| Level | What | Applied to | Size |
+|---|---|---|---|
+| **Large-scale geometry** (`--sketch-geometry`) | lines bow; loops (holes, rims) get 2–4 smooth lobes and a slightly different aspect ratio; each corner moves by its own offset; a smooth global warp drifts proportions | the **target SVG and every style** | well beyond 4.5 px (bows ≤ 8 px, warp 1–2.5% of the drawing) |
+| **Small-scale stroke noise** (styles 04–08) | wobble, over/undershoots, breaks, doubled and re-traced strokes, split strokes | the rough input only | inside the ~4.5 px band |
+
+So the target becomes "the strokes the person meant to draw, cleanly", not the CAD geometry. That
+matches the split between the two stages: the vectorizer traces what was drawn; fixing the imprecise
+geometry is cadification's job, with the exact primitives from the exporter's JSON as its answer key.
+The index records each drawing's canvas transform (`scale`, `offset_x`, `offset_y`), so every sketch
+maps back to that JSON. Design:
+[`docs/superpowers/specs/2026-12-18-sketched-geometry-design.md`](../../docs/superpowers/specs/2026-12-18-sketched-geometry-design.md).
+
+**Touching strokes stay touching** (each pinned by a test): bows and lumps are pinned to zero where
+another stroke ends on them (T-junctions, a cylinder's side lines meeting its rim); concentric loops
+(rims, counterbores) share one lump pattern so they never cross; corner offsets are capped at 12% of
+the shortest stroke at that corner, so a small hole drawn as two arcs isn't pinched; the global warp
+is one continuous field.
+
+![Clean vs fully sketched](../assets/sketch_geometry_examples.png)
+*Seven ABC parts: left of each pair the exact drawing, right the full sketch (sketched geometry +
+style 07). Bowed lines, lumpy holes and rims, drifting proportions; touching strokes still touch.*
+
+### The styles
 
 | Folder | Style |
 |---|---|
-| 00 | clean pen |
+| 00 | clean pen (with `--sketch-geometry`: the sketched target, drawn cleanly) |
 | 01 | pencil, strong grain |
 | 02 | tapered pen (pressure falls off at ends) |
 | 03 | tablet: solid dark-grey ~1 px with light grain, matched to CADSketchNet at 768 px |
 | 04 | tablet + wobble (≤ 2 px) + overshoot up to 8 px / undershoot up to 3 px at line ends |
 | 05 | tablet + partially retraced (doubled) strokes, 0.6–2 px apart |
 | 06 | tablet + small breaks (2–6 px) |
+| 07 | **Lee-inspired** (ours): wobble that grows with stroke length (a·log(1+length)), long strokes drawn as overlapping pieces, random re-traces, lumpy loops; offsets clipped to 3.6 px (2026-12-16) |
+| 08 | **Lee et al. 2019, as the paper describes it** (no code was released): strokes as quadratic Béziers; each curve cut into M_c pieces and drawn M_s times (both Poisson(3)); Gaussian noise of std scale·α·log(length) on every control point, α ∈ {30, 40, 50}. `--lee-scale` (default 0.01) is our rescaling, because the paper doesn't give units. Their background/illumination changes, hatch fills and MUNIT texture step are **not** included (2026-12-18) |
 
-- Strokes are split at sharp corners with probability 0.6 (like pen lifts), so over/undershoots also
-  happen at corners.
-- Targets always come from the clean SVG, so styles 04–06 teach the model to close gaps, trim
-  overshoots and merge doubled strokes: failures from the catalogue.
-- Names are 7-digit integers (the repo parses names with `int()`); an index CSV maps each back to its
-  source drawing. Deterministic per seed.
+Training uses all of them: the vectorizer's training code picks a style per patch.
 
-![Synthetic styles](../../cad-trials/envs/assets/fig_synthetic_styles.png)
+**Lee et al. 2019 vs. ours.** [Lee et al.](../literature.md#19-lee-et-al-2019) roughen clean line
+drawings (step 1, rule-based noise) and then add real pencil texture with MUNIT (step 2). Style 08 is
+step 1; style 07 is our milder version of the same ideas; `--sketch-geometry` is ours, not from Lee.
+Step 2 is skipped: CADSketchNet sketches are clean tablet strokes with little texture, we have 801
+real sketches against their 20,000, and an unpaired GAN can move strokes out of the target band.
+That last point is a judgment, not a tested result.
 
-**Checks (19 mixed-view drawings).** Every style covers ≥ 99.7% of the clean drawing within 3 px, and
-≤ 0.03% of ink lies more than 4 px away. Stroke appearance matches real CADSketchNet sketches at the
-same scale. Real sketches are still rougher in overall shape (lumpier ellipses, bigger wobble).
+### Checks
 
-![Synthetic vs real](../../cad-trials/envs/assets/synthetic_vs_real.png)
-*Left: real CADSketchNet sketch. Then styles 03, 04, 05.*
+- **Ink outside the 4.5 px band**, mean over 7 ABC drawings: style 04 0.4%, style 07 0.1%, style 08
+  0.0% / 0.6% / 6.0% / 18.8% at `--lee-scale` 0.005 / 0.01 / 0.02 / 0.04.
+- **Style 08 looks like a multi-stroke pencil rough** (Lee's domain), not like a CADSketchNet tablet
+  sketch, which is closer to style 07 with `--sketch-geometry`. Its ellipses are hairier than in
+  Lee's own pipeline, because our quadratic fit cuts each ellipse into many short curves.
+- Without `--sketch-geometry`, targets and styles 00–06 are byte-identical to the earlier version.
+- Earlier check (19 CAD-VGDrawing drawings, styles 00–06): every style covers ≥ 99.7% of the clean
+  drawing within 3 px.
+
+![Style 08 at different scales](../assets/lee_style_scales.png)
+*Left to right: exact drawing, style 07, style 08 at `--lee-scale` 0.01, 0.02, 0.04.*
+
+**Bugs found by testing** (all fixed, each with a regression test): style 07 first cut closed loops
+into independent pieces (holes looked torn); `--sketch-geometry` first let concentric rims cross and
+pinched small two-arc holes; style 08's fit put the control point of 2-point strokes at the canvas
+origin; style 07 crashed on ~1 px loops, ending 9 of 32 cluster tasks (2026-12-18).
+
+### The training set (2026-12-18)
+
+Generated on the cluster from the exported drawings: **training split, oblique views only,
+`--sketch-geometry`, all 9 styles** → **19,750 drawings** in
+`/home/ariero/Deep-Sketch-Vectorization/data/full` (10,061 parts × 2 oblique views, minus ~2% skipped
+as slivers). 32 CPU tasks, about 15 minutes. Command (from `/home/ariero/cad-trials`, `deepsketch`
+environment):
+
+```bash
+sbatch --array=0-31 --cpus-per-task 1 --mem 4G --time 2:00:00 -o cad-trials/results/slurm-rough-%A_%a.out \
+  --wrap "$PY cad-trials/synthetic/make_rough.py data/drawings /home/ariero/Deep-Sketch-Vectorization/data/full \
+          --parts data/drawings/parts.csv --split train --exclude-views front,top,right --sketch-geometry \
+          --shard \$SLURM_ARRAY_TASK_ID --nshards 32"
+```
+
+`$PY` must be the full path of the `deepsketch` environment's Python (`PY=$(which python)` after
+`conda activate deepsketch`), because CPU nodes can't load the conda module. Still to do: the
+vectorizer's own target computation (`junction_detection.py`, `ndc_tools.py`) and a validation split.
 
 **Feasibility.** The repo's end-to-end stage (S3) loads the released weights, so we can fine-tune
 from them instead of training from scratch.
 
-Usage and the target-computation commands: [`cad-trials/synthetic/README.md`](../../cad-trials/synthetic/README.md).
+Usage details: [`cad-trials/synthetic/README.md`](../../cad-trials/synthetic/README.md).
 
 ## Next steps
 

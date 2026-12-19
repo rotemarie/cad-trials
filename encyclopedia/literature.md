@@ -1,6 +1,6 @@
 # Literature
 
-*Last updated: 2026-12-15*
+*Last updated: 2026-12-19*
 
 Every paper the thesis builds on or positions against, explained plainly. Sources: the
 "Literature Review: Sketch-to-CAD" doc (<https://claude.ai/artifact/LG284rkXMShVBMZ5oo2vGF>, 13 papers,
@@ -14,7 +14,7 @@ title is its BibTeX key.
 |---|---|---|
 | **We use it** (stage 1) | [Deep Sketch Vectorization](#12-deep-sketch-vectorization-2024) | The vectorizer we run, measured and plan to fine-tune |
 | **We use its data** | [DeepCAD](#1-deepcad-2021), [Drawing2CAD](#6-drawing2cad-2025) (CAD-VGDrawing), [CADSketchNet](#8-cadsketchnet-2021) | 3D parts and recipes; clean drawings; real test sketches |
-| **Precedent we follow** | [SketchCleanNet](#9-sketchcleannet-2022), [SketchCleanGAN](#10-sketchcleangan-2024) | They had no real pairs either and trained on synthetic rough sketches |
+| **Precedent we follow** | [SketchCleanNet](#9-sketchcleannet-2022), [SketchCleanGAN](#10-sketchcleangan-2024), [Lee et al. 2019](#19-lee-et-al-2019) | They had no real pairs either and trained on synthetic rough sketches; Lee et al.'s roughening is our style 08 |
 | **Direct competitors for 2D cadification** (RQ2) | [Vitruvion](#15-vitruvion-2022), [PICASSO](#16-picasso-2025), [DAVINCI](#17-davinci-2024), [CAD as Language](#14-computer-aided-design-as-language-2021) | Image → 2D CAD sketch. PICASSO and DAVINCI are planned baselines |
 | **2D CAD data and generation** | [SketchGraphs](#13-sketchgraphs-2020), [SketchDNN](#4-sketchdnn-2025) | The big parametric-sketch dataset; a generator trained on it |
 | **Idea we borrow** | [CLR-Wire](#3-clr-wire-2025) | Store a drawing as curves + "which curves meet", which handles the vectorizer's missing connectivity |
@@ -217,6 +217,26 @@ These search a library for the existing part that best matches a drawing. They d
 - **Results:** close to the slow method's quality in ~0.5 s instead of ~10 min.
 - **Limitations:** worse on unseen categories; always exactly 32 strokes; artistic, not engineering.
 - **For us:** contrast. It summarizes an image rather than tracing precise geometry.
+
+### 19. Lee et al. (2019)
+*Lee, Kim, Yoo, Han, Ha, Chang. "Unpaired Sketch-to-Line Translation via Synthesis of Sketches." SIGGRAPH Asia 2019 Technical Briefs.* [`lee2019sketchtoline`]
+- **Goal:** clean up rough illustration sketches (anime, comics) into line drawings without any real
+  (rough, clean) pairs.
+- **Method:** two steps to *make* pairs. (1) Rule-based roughening of clean line drawings: vectorize
+  into quadratic Béziers, add Gaussian noise of std α·log(length) to each curve's control points
+  (α ∈ {30, 40, 50}), cut each curve into M_c pieces and draw it M_s times (both Poisson(3)), plus
+  background/lighting changes and hatch-filled regions. (2) MUNIT (unpaired image translation),
+  trained on 20,000 real sketches, gives the synthetic sketches real paper and pencil texture. Then a
+  supervised model (modified SPADE) learns rough → clean on these pairs.
+- **Benchmark:** 130 line images × 10 synthetic sketches; real Danbooru sketches for testing; FID and a
+  20-person user study.
+- **Results:** lowest FID among Mastering Sketching, Inker, CycleGAN and MUNIT. Unpaired models
+  (CycleGAN, MUNIT) keep the noisy strokes because cycle consistency makes them reconstruct the noise.
+- **Limitations:** illustration domain; no code released; the units of α·log(length) aren't given.
+- **For us:** the precedent for training on synthetic pairs instead of unpaired translation, and the
+  source of our roughening: style 08 implements their step 1 as described, style 07 is our milder
+  version, their step 2 (MUNIT texture) is not used. See
+  [the generator](pieces/vectorizer.md#fine-tuning-data-the-synthetic-rough-sketch-generator).
 
 ## E. Parametric 2D CAD sketches
 
