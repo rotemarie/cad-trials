@@ -103,7 +103,7 @@ It is a fallback, not the default, for three reasons:
   chosen in the catalogue, with a random offset. Drops slivers (short/long side < 0.1) and drawings with
   fewer than 2 strokes.
 - Writes the clean drawing to `svg/` at canvas coordinates (the training code ignores `viewBox`).
-- Renders 7 styles to `png/00`–`png/06`:
+- Renders 9 styles to `png/00`–`png/08`:
 
 | Folder | Style |
 |---|---|
@@ -114,10 +114,33 @@ It is a fallback, not the default, for three reasons:
 | 04 | tablet + wobble (≤2 px) + overshoot up to 8 px / undershoot up to 3 px at line ends |
 | 05 | tablet + partially retraced (doubled) strokes, 0.6–2 px apart |
 | 06 | tablet + small breaks (2–6 px) |
+| 08 | Lee et al. 2019's line augmentation as the paper describes it (no code was released): strokes as quadratic Béziers, each curve cut into M_c pieces and drawn M_s times (both Poisson(3), 0 read as 1), Gaussian noise with std scale·α·log(length) on every control point, α ∈ {30, 40, 50}. `scale` (`--lee-scale`, default 0.01) is our rescaling: the paper doesn't give units. Their background/illumination changes and hatch fills are not included. |
+| 07 | tablet sketch after Lee et al. 2019: wobble that grows with stroke length (a·log(1+length), a = 0.3–0.55, one value per drawing), long strokes drawn as 2+ overlapping pieces, random re-traces, lumpy closed loops that over- or under-close |
 
   Strokes are split at sharp corners with probability 0.6, mimicking pen lifts, so over- and
   undershoots also happen at corners.
-- Training targets always come from the clean SVG, so styles 04–06 teach the model to snap back
+- Style 07's offsets are taken along the clean curve's normals and clipped to 3.6 px, so its ink
+  stays inside the ~4.5 px band the training targets cover (overshoots past line ends excepted).
+  Its roughness is tuned by eye against CADSketchNet, not yet measured.
+- Ink outside the targets' 4.5 px band, mean over 7 ABC drawings: style 04 0.4%, style 07 0.1%,
+  style 08 0.0% / 0.6% / 6.0% / 18.8% at `--lee-scale` 0.005 / 0.01 / 0.02 / 0.04. Style 08 looks
+  like a multi-stroke pencil rough (Lee's domain), not like a CADSketchNet tablet sketch, which is
+  closer to style 07 with `--sketch-geometry`. Its ellipses are hairier than in Lee's pipeline because
+  our quadratic fit (0.4 px tolerance) cuts each ellipse into many short curves, each re-drawn M_c x M_s
+  times.
+- `--sketch-geometry` makes the drawing's large-scale geometry hand-drawn too, before the target SVG
+  is written, so the target and all 8 styles share it (design:
+  `docs/superpowers/specs/2026-12-18-sketched-geometry-design.md`). Per drawing: lines bow (up to 2%
+  of their span, 8 px max), loops get 2–4 smooth lobes (3–6% of their radius) and a ±6% aspect
+  change, each corner moves by its own offset (0.4–0.9% of the drawing's size, at most 12% of its
+  shortest stroke), and a smooth global warp drifts proportions (1–2.5% of the size). Touching
+  strokes stay touching: bows and lumps are pinned where another stroke ends on them, loops that
+  share a centre distort together, and T-junction ends move with their host stroke. The target then
+  shows what the person meant to draw; the exact geometry stays in the exporter's JSON, reachable
+  through the index's canvas transform.
+- `index_<shard>.csv` has a header: `name, source, scale, offset_x, offset_y, sketch_geometry,
+  geo_seed`. Canvas px = source SVG units × scale + offset.
+- Training targets always come from the target SVG, so styles 04–07 teach the model to snap back
   to the clean line: close small gaps, trim overshoots, merge doubled lines. These are the failures
   found in `../catalogue/README.md`.
 - Output names are 7-digit integers, because the repo's `utils/ndc_tools.py` parses names with `int()`.

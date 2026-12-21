@@ -137,6 +137,12 @@ SketchCleanGAN~\citep{manda2022sketchcleannet,kosalaraman2024sketchcleangan}
 add clean sketches traced by hand from the same 801 models, but their training
 inputs are computer-generated sketches, not the hand-drawn ones. No public
 release pairs a real hand-drawn sketch with a clean counterpart.
+\citet{lee2019sketchtoline} face the same shortage for illustrations. They
+roughen clean line drawings by adding length-dependent noise to each curve,
+splitting long curves into pieces and drawing strokes several times, then give
+the result a real sketch texture with an unpaired translation model. A
+supervised model trained on these synthetic pairs removes noisy strokes better
+than unpaired translation models, which tend to preserve them.
 OrthoCAD-322K~\citep{mahajan2025orthocad} pairs about 322,000 vector orthographic
 drawings (DXF) with 3D CAD models and retrieves the model that matches a drawing.
 Its drawings are precise CAD exports, and retrieval returns an existing model
@@ -203,11 +209,29 @@ CADSketchNet sketches without retraining and catalogue its failure modes on
 mechanical drawings, such as merged parallel lines, broken corners and
 fragmented circles (RQ1). Its released model is trained on non-mechanical
 sketches, so we will then fine-tune it. Real hand-drawn sketches have no clean
-counterparts, so, following SketchCleanNet~\citep{manda2022sketchcleannet}, we
+counterparts, so, following SketchCleanNet~\citep{manda2022sketchcleannet}
+and \citet{lee2019sketchtoline}, we
 will fine-tune on synthetic pairs: rough sketches rendered from CAD models,
 paired with clean drawings of the same models. The released training code
 already builds its rough inputs from clean SVG drawings, so fine-tuning needs
 only clean SVG drawings of mechanical parts, which projected CAD edges provide.
+
+The synthetic sketches are made at two levels, because the vectorizer's
+training targets cover only a few pixels around each target line, and ink
+farther away is learned as background to erase. Large-scale imprecision, such
+as bowed lines, lumpy circles and ellipses, misplaced corners and drifting
+proportions, is applied to the drawing itself, so it appears in both the rough
+input and the target. Strokes that touch keep touching. The target then shows
+the strokes the person intended to draw. Correcting their geometry is left to
+cadification, which keeps the exact CAD primitives as ground truth.
+Small-scale stroke noise, such as wobble, overshoots, gaps, and split or
+repeated strokes, is applied to the input only and kept within the targets'
+range. It includes the rule-based augmentation of
+\citet{lee2019sketchtoline}: noise on the control points of quadratic Bézier
+strokes that grows with stroke length, with each stroke split into pieces and
+drawn several times. We do not use their second, texture-transfer step, since
+CADSketchNet sketches are clean tablet strokes. A first run on 11,232 parts
+from ABC and DeepCAD produced 19,750 training drawings in nine stroke styles.
 The catalogue determines which
 distortions the synthetic sketches must reproduce. After fine-tuning, we repeat
 the catalogue on the real sketches to measure the remaining gap between
