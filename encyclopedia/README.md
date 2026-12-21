@@ -21,7 +21,7 @@ formal statement is [`proposal/proposal.tex`](../proposal/proposal.tex).
 ```
 raster sketch ──► 1. VECTORIZATION ──► clean vector strokes ──► 2. CADIFICATION ──► 2D CAD drawing
                   existing method,                              the thesis's own        │      ▲
-                  fine-tuned                                    contribution       user edit   │
+                  released, 768 px                              contribution       user edit   │
                        ▲                                              ▲             (add/erase)│
                        │                                              │                 ▼      │
                        │                                              │      3. INTERACTIVE UPDATE
@@ -43,8 +43,8 @@ A 3D branch (sketch → 3D CAD model) may be added later. Earlier 3D attempts ar
 ## Research questions (from the proposal)
 
 - **RQ1.** How well does deep vectorization recover the intended strokes of real mechanical
-  sketches, how much does fine-tuning on synthetic pairs help, and which remaining errors matter for
-  cadification?
+  sketches, and which of its errors matter for cadification? (Decided 2026-12-21: released model at
+  768 px, no fine-tuning unless cadification's errors trace back to it.)
 - **RQ2.** How should vectorized strokes of a parallel view (oblique or orthographic) become CAD
   primitives and constraints? Core constraints hold in every view; view-dependent ones (perpendicular,
   horizontal/vertical, equal length) only for faces seen straight on.
@@ -62,7 +62,7 @@ The step-by-step plan is [work-plan.md](work-plan.md).
 
 | Piece | Status (2026-12-21) | Page |
 |---|---|---|
-| Vectorizer (Deep Sketch Vectorization) | Running on the cluster. Baseline measured on 84 real sketches; 768 px chosen. Fine-tuning not run yet. | [pieces/vectorizer.md](pieces/vectorizer.md) |
+| Vectorizer (Deep Sketch Vectorization) | **Done for now:** released model at 768 px, no fine-tuning (decided 2026-12-21). Baseline catalogue on 84 real sketches. | [pieces/vectorizer.md](pieces/vectorizer.md) |
 | Synthetic rough-sketch generator (`make_rough.py`) | 9 styles incl. Lee et al. 2019 (style 08) and hand-drawn geometry (`--sketch-geometry`). Training set generated (2026-12-18): 19,750 drawings. | [pieces/vectorizer.md](pieces/vectorizer.md#fine-tuning-data-the-synthetic-rough-sketch-generator) |
 | Drawing exporter (3D CAD → labelled 2D drawings) | Built. Pilot done: 11,232 parts × 5 views from ABC + DeepCAD. | [pieces/drawing-exporter.md](pieces/drawing-exporter.md) |
 | One-shot cadification | Not started. Next: primitive/constraint vocabulary for parallel views (core + view-dependent), then the fitting baseline (work plan phases 2–3). | [work-plan.md](work-plan.md) |
@@ -74,7 +74,7 @@ The step-by-step plan is [work-plan.md](work-plan.md).
 | Page | What it answers |
 |---|---|
 | [datasets.md](datasets.md) | What each dataset is, how they relate, sample images, what we did with each, and where the files are |
-| [pieces/vectorizer.md](pieces/vectorizer.md) | The vectorization paper explained, our setup, the failure catalogue and its results, the fine-tuning plan and its data generator |
+| [pieces/vectorizer.md](pieces/vectorizer.md) | The vectorization paper explained, our setup, the failure catalogue and its results, why we don't fine-tune, and the rough-sketch generator |
 | [pieces/drawing-exporter.md](pieces/drawing-exporter.md) | How 3D parts become exact, labelled 2D drawings, what the labels are, and pilot results |
 | [literature.md](literature.md) | Every paper we cite, explained plainly, and the role each plays for us |
 | [work-plan.md](work-plan.md) | **The plan:** phases, steps, information to collect, risks |
@@ -87,7 +87,8 @@ The step-by-step plan is [work-plan.md](work-plan.md).
 1. Confirm direction C (one-shot first, then interactive). See
    [three directions](proposals/three-directions.md).
 2. Target venue and timeline; does the thesis need the user study, or only a paper?
-3. Is one timeboxed vectorizer fine-tuning round still worth it? (Data is ready: 19,750 drawings.)
+3. Vectorizer: we decided to use the released model at 768 px without fine-tuning (reasons on the
+   [vectorizer page](pieces/vectorizer.md#decision-no-fine-tuning-for-now)). Any objection?
 4. Image-based baselines: Vitruvion only (has code), or also reimplement DAVINCI?
 5. Is the evaluation plan for real sketches convincing?
 

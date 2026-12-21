@@ -1,11 +1,12 @@
 # Piece 1: Vectorizer (Deep Sketch Vectorization)
 
-*Last updated: 2026-12-19*
+*Last updated: 2026-12-21*
 
 **Job in the pipeline:** raster freehand sketch → clean vector strokes. Stage 1, shared by everything
 downstream.
-**Status:** runs on the BGU cluster; baseline measured on 84 real sketches; operating size 768 px
-chosen; synthetic fine-tuning data generator built and checked; fine-tuning not yet run.
+**Status:** runs on the BGU cluster; baseline measured on 84 real sketches; operating size 768 px.
+**Decision (2026-12-21): use the released model at 768 px, no fine-tuning for now** (see
+[below](#decision-no-fine-tuning-for-now)). The synthetic rough sketches become cadification's input.
 
 ## Reference
 
@@ -246,11 +247,34 @@ from them instead of training from scratch.
 
 Usage details: [`cad-trials/synthetic/README.md`](../../cad-trials/synthetic/README.md).
 
-## Next steps
+## Decision: no fine-tuning for now
 
-1. Run `make_rough.py` on the exported drawings (train split, probably oblique views only), then the
-   repo's keypoint and ground-truth steps.
-2. One timeboxed fine-tuning round from the released weights at 768 px.
-3. Re-run the catalogue on the same 84 sketches and compare junction gaps and overlays with the
-   baseline. If it doesn't clearly help, use the released model at 768 px and move on to
-   cadification. (Question 1 to Andrei.)
+*2026-12-21.* We use the released model at 768 px.
+
+- **What's left after choosing 768 px is what cadification handles anyway.** Ink is preserved
+  (recall ≥ 0.993); the damaging failures (merged concentric circles, tangled close lines) mostly
+  disappear at 768 px. The rest — unconnected strokes, 3–20 px junction gaps (649 vs 1,003 drawn),
+  wobble and overshoot — are rebuilt by cadification's connectivity step, endpoint snapping and
+  primitive fitting. Fine-tuning cannot fix the missing connectivity at all: it's how the method
+  represents output.
+- **The benefit can't be measured yet.** Whether fine-tuning helps depends on cadification's results,
+  which don't exist.
+- **The interactive mode barely needs it.** Pen strokes on a tablet are already vectors.
+
+**Known remaining issues:** 21 of 84 sketches have more junction gaps than the drawing; one tangle
+persists (Curved_Housings 002).
+
+**What the generator work is used for now:** the rough synthetic sketches go through the released
+vectorizer to give cadification realistic input with exact ground truth, and comparing the
+vectorizer's errors on them with the real catalogue measures the synthetic-to-real gap.
+
+**When to revisit:** if cadification's error analysis traces most failures to vectorization. The data
+is ready (19,750 drawings in the training layout); the run is an optional step after work-plan
+phase 3, judged by the change in cadification results.
+
+## Fine-tuning steps (if revisited)
+
+1. The repo's keypoint and ground-truth steps on the rough-sketch set.
+2. One timeboxed fine-tuning round of stage S3 from the released weights at 768 px.
+3. Re-run the catalogue on the same 84 sketches, and re-run cadification; keep the weights only if
+   cadification improves.

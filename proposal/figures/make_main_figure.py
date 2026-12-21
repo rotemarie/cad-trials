@@ -205,8 +205,8 @@ def build(out_pdf: Path) -> Path:
     b2 = fig.add_axes([bx[2], sy, bw, sh]); show_image(b2, SRC / "abc_rough.png", darken=2.0, thicken=5)
     for s in b1.spines.values():
         s.set_visible(True)
-    fig.text(0.005, sy + sh / 2, "Each part gives a rough sketch\nand its clean drawing (to train\n"
-             "vectorization) plus the exact\nprimitives (to train cadification).", fontsize=6.6, color=MUTED,
+    fig.text(0.005, sy + sh / 2, "Each part gives the exact\nprimitives (cadification's\n"
+             "ground truth) and a rough\nsketch, which the vectorizer\nturns into realistic input.", fontsize=6.6, color=MUTED,
              va="center", linespacing=1.3)
     my = sy + sh / 2
     arrow(fig, bx[0] + bw + 0.005, bx[1] - 0.005, my + 0.035 * k, "projection", dy=0.03 * k)

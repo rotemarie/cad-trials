@@ -37,24 +37,21 @@ Everything after it improves on that result or makes it interactive.
 **Information to collect:** BGU proposal format and due date · target venue · cluster GPU and storage
 quotas · whether a user study needs ethics approval at BGU.
 
-## Phase 1. Vectorizer: one timeboxed fine-tuning round (1–2 weeks)
+## Phase 1. Vectorizer — closed 2026-12-21: released model at 768 px, no fine-tuning
 
-Goal: decide whether to use Deep Sketch Vectorization fine-tuned or as released (at 768 px). See
-[pieces/vectorizer.md](pieces/vectorizer.md).
+See [pieces/vectorizer.md](pieces/vectorizer.md#decision-no-fine-tuning-for-now).
 
 - [x] Baseline catalogue on 84 real CADSketchNet sketches; 768 px chosen.
 - [x] Synthetic rough-sketch generator, two-level (sketched geometry + stroke noise), 9 styles.
-- [x] First training set: 19,750 drawings from 11,232 parts.
-- [ ] Compute the repo's training targets for that set (`junction_detection.py` → `keypt/`,
-      `ndc_tools.py` → `gt/*.npz`).
-- [ ] Fine-tune the end-to-end stage (S3) from the released weights at 768 px. Timebox: one run.
-- [ ] Re-run the catalogue on the same 84 sketches; compare unclosed junctions and the close-line /
-      concentric-circle overlays with the baseline.
-- [ ] Decide: keep fine-tuned weights only if junction gaps drop clearly without new failures.
+- [x] First set of rough sketches: 19,750 drawings from 11,232 parts.
+- [x] **Decision:** use the released model at 768 px. Its remaining errors (unconnected strokes,
+      small junction gaps, the sketch's own imprecision) are what cadification handles anyway; the
+      benefit of fine-tuning can't be measured until cadification exists; pen input in the
+      interactive mode doesn't need vectorization.
+- [ ] Tell Andrei (it answers his question 1 from the December update).
 
-**Produces:** a vectorizer to build on, and RQ1's result. **Information to collect:** GPU hours per
-epoch on the cluster's GPUs. Train on oblique **and** orthographic views (scope since 2026-12-21:
-any parallel view). **Done when:** the decision is recorded on the vectorizer page.
+The rough sketches are now cadification's realistic input (phase 2). Fine-tuning moves to an
+optional step after phase 3.
 
 ## Phase 2. Cadification data and vocabulary (2–3 weeks)
 
@@ -83,8 +80,11 @@ multi-view sheets.
 - [ ] **Link rough sketches back to exact labels:** `make_rough.py`'s index CSV already records the
       canvas transform and distortion seed; write the loader that returns (rough PNG, vectorized
       strokes, exact primitives, constraints) for one training sample.
-- [ ] **Run the vectorizer on the synthetic set** (train/val/test splits) so cadification trains on
-      realistic stroke input, not on clean SVG.
+- [ ] **Run the released vectorizer (768 px) on the synthetic rough sketches** (train/val/test
+      splits, oblique **and** orthographic views) so cadification trains on realistic stroke input
+      with the vectorizer's real errors, not on clean SVG.
+- [ ] Compare the vectorizer's errors on synthetic rough sketches with the real-sketch catalogue
+      (junction gaps, tangles): this measures the synthetic-to-real gap.
 - [ ] **Statistics:** primitives and constraints per drawing, by type and source (ABC vs DeepCAD).
 - [ ] **Choose a constraint solver** that handles ellipses. Candidates: FreeCAD's sketcher solver
       (planegcs; supports ellipses and elliptical arcs), SolveSpace (python-solvespace; check ellipse
@@ -116,6 +116,12 @@ Goal: real sketch → constrained 2D CAD drawing, with no learning beyond the ve
 
 **Produces:** the baseline every later method is compared against; the first figure of real results.
 **Done when:** numbers on synthetic test and real sketches exist (phase 4 metrics).
+
+**Optional after phase 3: vectorizer fine-tuning.** Only if the error analysis traces cadification's
+failures mainly to vectorization. Everything is ready: compute the repo's targets
+(`junction_detection.py` → `keypt/`, `ndc_tools.py` → `gt/*.npz`), fine-tune stage S3 from the released
+weights at 768 px (one timeboxed run), and judge it by the change in **cadification** results, not
+only junction gaps.
 
 ## Phase 4. Evaluation protocol (RQ4) — start alongside phase 3 (2 weeks)
 
@@ -223,7 +229,7 @@ Goal: training and test sessions for the interactive update.
 
 | Risk | Mitigation |
 |---|---|
-| Vectorizer fine-tuning doesn't help | Use the released model at 768 px; cadification must tolerate its failures |
+| Vectorizer errors turn out to dominate cadification failures | Optional fine-tuning run (data ready); judged by cadification results |
 | Constraint inference on oblique views is ambiguous (near-parallel lines in perspective-ish sketches) | Core vocabulary that holds in every parallel view; tolerances for mild perspective; candidates for the user to pick in the interactive mode |
 | Few real orthographic test sketches | Count CADSketchNet by view type; collect a small set ourselves if needed |
 | Synthetic-to-real gap | Two-level roughening; rendering self-supervision on real sketches; annotated real subset |

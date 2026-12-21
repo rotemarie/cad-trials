@@ -236,9 +236,8 @@ to date as the sketch is edited.
 
 \begin{enumerate}[label=\textbf{RQ\arabic*.},leftmargin=*]
   \item How accurately does current deep vectorization recover the intended
-        strokes of real mechanical sketches, how much does fine-tuning on
-        synthetic pairs improve it, and which remaining errors matter for
-        cadification?
+        strokes of real mechanical sketches, and which of its errors matter
+        for cadification?
   \item How should vectorized strokes of a parallel view, oblique or
         orthographic, be converted into CAD primitives and constraints, and
         does working from vector strokes improve on methods that start from
@@ -282,10 +281,11 @@ interactive update reuses its models.
     \draw[flow] (edit) -- (upd);
     \draw[flow] (upd) -- (cad);
     \draw[aux] (data) -- node[right] {training} (cad);
-    \draw[aux] (data) -| node[pos=0.25, below] {fine-tuning} (vec);
+    \draw[aux] (data) -| node[pos=0.25, below] {rough sketches} (vec);
   \end{tikzpicture}
-  \caption{Proposed system. One-shot: sketch, vectorization, cadification, CAD
-  drawing. Interactive: each user edit is passed to the update stage, which
+  \caption{Proposed system. One-shot: sketch, vectorization (released model,
+  not retrained), cadification, CAD drawing. Synthetic rough sketches pass
+  through the vectorizer to give cadification realistic training input. Interactive: each user edit is passed to the update stage, which
   changes the current drawing locally. Pen strokes drawn on a tablet are
   already vectors and skip vectorization. Blue: stages this thesis develops.}
   \label{fig:pipeline}
@@ -308,15 +308,28 @@ generate realistic edits (Section~\ref{sec:interactive}).
 \subsection{Vectorization}
 We first applied the method of \citet{yan2024deepsketch} to 84 real
 CADSketchNet sketches without retraining and catalogued its failure modes on
-mechanical drawings (RQ1). It keeps the drawn ink faithfully, but splits
-strokes at every junction without connecting them, tangles closely spaced
-parallel lines, and merges concentric circles; the input resolution trades the
-last two against fragmentation of long strokes. Its released model is trained
-on non-mechanical sketches, so we will fine-tune it. Real hand-drawn sketches
-have no clean counterparts, so, following
+mechanical drawings (RQ1). It keeps the drawn ink faithfully: at least 99.3\%
+of the ink is recovered and almost none is invented. It splits strokes at
+every junction without connecting them, tangles closely spaced parallel lines,
+and merges concentric circles; the input resolution trades the last two
+against fragmentation of long strokes, and at $768$\,px the merges and tangles
+mostly disappear. The remaining errors are unconnected strokes, small gaps at
+junctions and the sketch's own imprecision, all of which cadification has to
+handle anyway: it rebuilds which strokes meet, snaps endpoints, and fits exact
+primitives. We therefore use the released model at $768$\,px and do not
+fine-tune it. Pen strokes drawn on a tablet in the interactive setting are
+already vectors and need no vectorization at all. Fine-tuning remains an
+option if the error analysis of cadification (RQ2) shows that vectorization
+errors dominate.
+
+To train and test cadification on realistic input, we render rough sketches
+of the synthetic drawings, following
 SketchCleanNet~\citep{manda2022sketchcleannet} and \citet{lee2019sketchtoline},
-we fine-tune on synthetic pairs: rough sketches rendered from CAD models,
-paired with clean drawings of the same models.
+who also trained on synthetic rough sketches made from clean drawings, and pass
+them through the vectorizer. The output is vectorized strokes with the same
+errors as on real sketches, paired with the exact primitives and constraints
+of the drawing. The rough sketches use the vectorizer's training format, so
+they can also serve as fine-tuning pairs if needed.
 
 The synthetic sketches are made at two levels, because the vectorizer's
 training targets cover only a few pixels around each target line, and ink
@@ -333,10 +346,9 @@ range. It includes the rule-based augmentation of
 strokes that grows with stroke length, with each stroke split into pieces and
 drawn several times. We do not use their second, texture-transfer step, since
 CADSketchNet sketches are clean tablet strokes. A first run on 11,232 parts
-from ABC and DeepCAD produced 19,750 training drawings in nine stroke styles.
-After fine-tuning, we repeat the catalogue on the same real sketches to
-measure the remaining gap between synthetic and real input, and to fix what
-cadification must tolerate.
+from ABC and DeepCAD produced 19,750 drawings in nine stroke styles.
+Comparing the vectorizer's errors on these sketches with the catalogue of real
+ones measures the remaining gap between synthetic and real input.
 
 \subsection{One-shot cadification}
 \label{sec:oneshot}

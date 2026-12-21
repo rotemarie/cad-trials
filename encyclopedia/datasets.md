@@ -44,7 +44,7 @@ models, test on real sketches.** Every derived dataset below exists to make thos
 | [CADSketchNet A](#cadsketchnet) | An edge-detected render, PNG | 58,696 | Not used yet | Not hand-drawn |
 | [SketchCleanNet](#sketchcleannet) | A clean hand trace, PNG | ~801 | Checked; no pairing to B | No mapping to the rough sketches |
 | [Our exported drawings](#our-exported-drawings) | 5 views (SVG + label JSON) of one part | 11,232 parts (pilot) | Training data for vectorizer and cadification | Pilot size only |
-| [Our synthetic rough sketches](#our-synthetic-rough-sketches) | 7 roughened PNGs of one clean SVG | tested on 19 | Vectorizer fine-tuning inputs | Real sketches are still rougher |
+| [Our synthetic rough sketches](#our-synthetic-rough-sketches) | 9 roughened PNGs of one clean SVG | 19,750 drawings (2026-12-18) | Cadification's realistic input (through the released vectorizer); fine-tuning pairs if ever needed | Real sketches are still rougher |
 
 ---
 
@@ -167,8 +167,8 @@ parallel edges may converge. No hidden lines. More complex than DeepCAD parts: e
 gears, springs.
 
 **What we did.** Sampled 84 sketches (2 per category, fixed seed) and ran the vectorizer on them: the
-[failure catalogue](pieces/vectorizer.md#what-we-found-the-failure-catalogue-rq1). They will be the
-before/after test for fine-tuning, and later for cadification.
+[failure catalogue](pieces/vectorizer.md#what-we-found-the-failure-catalogue-rq1). They are the real test
+set for cadification.
 
 ## SketchCleanNet
 
