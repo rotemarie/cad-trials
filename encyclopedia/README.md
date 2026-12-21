@@ -65,7 +65,8 @@ The step-by-step plan is [work-plan.md](work-plan.md).
 | Vectorizer (Deep Sketch Vectorization) | **Done for now:** released model at 768 px, no fine-tuning (decided 2026-12-21). Baseline catalogue on 84 real sketches. | [pieces/vectorizer.md](pieces/vectorizer.md) |
 | Synthetic rough-sketch generator (`make_rough.py`) | 9 styles incl. Lee et al. 2019 (style 08) and hand-drawn geometry (`--sketch-geometry`). Training set generated (2026-12-18): 19,750 drawings. | [pieces/vectorizer.md](pieces/vectorizer.md#fine-tuning-data-the-synthetic-rough-sketch-generator) |
 | Drawing exporter (3D CAD → labelled 2D drawings) | Built. Pilot done: 11,232 parts × 5 views from ABC + DeepCAD. | [pieces/drawing-exporter.md](pieces/drawing-exporter.md) |
-| One-shot cadification | Not started. Next: primitive/constraint vocabulary for parallel views (core + view-dependent), then the fitting baseline (work plan phases 2–3). | [work-plan.md](work-plan.md) |
+| [pieces/vocabulary.md](pieces/vocabulary.md) | **Cadification's output language:** primitives, core and view-dependent constraints, why each holds (`basis`), tolerances, file format (draft 2026-12-21) |
+| One-shot cadification | Not started. Vocabulary drafted ([pieces/vocabulary.md](pieces/vocabulary.md)), under review. Next: exporter 3D link + constraint labeler, then the fitting baseline (work plan phases 2–3). | [work-plan.md](work-plan.md) |
 | Interactive cadification | Not started (phases 7–9). Before/after edit diff (kept / new / erased primitives) works on the proposal figure's hand-modelled part; DeepCAD recipes are the planned source of edits. | [work-plan.md](work-plan.md) |
 | Evaluation protocol | Planned in the proposal; nothing built (phase 4). | [work-plan.md](work-plan.md) |
 

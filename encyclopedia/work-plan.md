@@ -59,6 +59,8 @@ Goal: training and test data for cadification, in a representation that fits any
 oblique (3/4), isometric and orthographic (front/top/side). Out of scope: strong perspective,
 multi-view sheets.
 
+- [x] **Vocabulary drafted 2026-12-21:** [pieces/vocabulary.md](pieces/vocabulary.md) (primitives,
+      core + view-dependent constraints, 3D-verified labels with a `basis`). Under review.
 - [ ] **Define the primitive set:** line, circular arc, circle, ellipse, elliptical arc; B-spline as a
       fallback. Write it down with parameterizations (one page in the encyclopedia).
 - [ ] **Define the constraint vocabulary in two parts.**
