@@ -37,6 +37,8 @@ class Edge3D:
     center: np.ndarray | None = None  # circles (and arcs of circles)
     normal: np.ndarray | None = None
     radius: float | None = None
+    plane_normal: np.ndarray | None = None  # planar curves of other types (for edge-on views)
+    tangents: np.ndarray | None = None  # (N, 3) unit tangents at the samples (exact, from the curve)
 
     @property
     def ends(self):
@@ -60,9 +62,13 @@ def model_edges(shape) -> list:
         t0, t1 = c.FirstParameter(), c.LastParameter()
         typ = c.GetType()
         n = 2 if typ == GeomAbs_Line else N_SAMPLES
-        pts = np.array([_p(c.Value(t)) for t in np.linspace(t0, t1, n)])
+        ts = np.linspace(t0, t1, n)
+        pts = np.array([_p(c.Value(t)) for t in ts])
         closed = np.linalg.norm(pts[0] - pts[-1]) < 1e-9 and typ != GeomAbs_Line
         e = Edge3D(len(out), "other", pts, closed)
+        if typ != GeomAbs_Line:
+            tan = np.array([_p(c.DN(t, 1)) for t in ts])
+            e.tangents = tan / np.maximum(np.linalg.norm(tan, axis=1, keepdims=True), 1e-30)
         if typ == GeomAbs_Line:
             e.type = "line"
             e.direction = _unit(pts[-1] - pts[0])
@@ -72,8 +78,40 @@ def model_edges(shape) -> list:
             e.center = _p(circ.Location())
             e.normal = _unit(_p(circ.Axis().Direction()))
             e.radius = circ.Radius()
+        else:
+            _recognize(e)  # STEP files often store straight lines and circles as B-splines
         out.append(e)
     return out
+
+
+def _recognize(e: Edge3D, tol=1e-6):
+    """Give a curve of another type the line or circle parameters it really has, or at least its plane."""
+    pts = e.points
+    chord = pts[-1] - pts[0]
+    span = np.ptp(pts, axis=0).max()
+    if span < 1e-12:
+        return
+    if np.linalg.norm(chord) > 1e-9:
+        u = chord / np.linalg.norm(chord)
+        off = np.linalg.norm(np.cross(pts - pts[0], u), axis=1)
+        if off.max() < tol * max(1.0, span):
+            e.type, e.direction = "line", u
+            return
+    c = pts.mean(0)
+    _, sv, vt = np.linalg.svd(pts - c)
+    if sv[2] > tol * max(1.0, span) * np.sqrt(len(pts)):
+        return  # not planar
+    n = vt[2]
+    e.plane_normal = n
+    # circle fit in the plane: |p - c|² = r² is linear in (c, r² - |c|²)
+    b1, b2 = vt[0], vt[1]
+    xy = np.c_[(pts - c) @ b1, (pts - c) @ b2]
+    A = np.c_[2 * xy, np.ones(len(xy))]
+    sol, *_ = np.linalg.lstsq(A, (xy ** 2).sum(1), rcond=None)
+    cc = sol[:2]
+    r = np.sqrt(sol[2] + cc @ cc)
+    if np.abs(np.linalg.norm(xy - cc, axis=1) - r).max() < 1e-5 * max(1.0, r):
+        e.type, e.center, e.normal, e.radius = "circle", c + cc[0] * b1 + cc[1] * b2, n, float(r)
 
 
 def project_points(pts, view) -> np.ndarray:

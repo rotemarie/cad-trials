@@ -2,7 +2,7 @@
 
 Given primitives (in the exporter's edge-JSON form) and constraints (encyclopedia/pieces/vocabulary.md),
 find the primitives closest to the given ones that satisfy every constraint: least squares on
-[w · constraint residuals, parameter changes], with a large weight w. Handles lines, circles, arcs,
+[w · constraint residuals, parameter changes], with w raised in stages (1e3, 1e5, 1e7). Handles lines, circles, arcs,
 ellipses and elliptical arcs; B-splines are held fixed and constraints on them are skipped.
 
     solved, report = solve(edges, constraints)
@@ -15,7 +15,7 @@ import math
 import numpy as np
 from scipy.optimize import least_squares
 
-W = 1e3  # weight of constraint residuals against parameter changes
+WEIGHTS = (1e3, 1e5, 1e7)  # continuation: constraint weight vs parameter change, raised in stages
 SOLVED_TOL = 1e-7  # max |residual| for a constraint to count as satisfied
 
 LAYOUT = {  # parameter vector of each primitive (angles in radians)
@@ -207,22 +207,37 @@ def solve(edges: list, constraints: list, x_init=None):
         X = {i: x[offs[i]:offs[i] + sizes[i]] for i in idx}
         return X
 
-    def fun(x):
+    def fun(x, w):
         X = unpack(x)
-        r = [W * np.asarray(residuals(c, edges, X), float) for c in cons]
+        r = [w * np.asarray(residuals(c, edges, X), float) for c in cons]
         return np.concatenate(r + [x - x0]) if r else x - x0
 
-    sol = least_squares(fun, start, method="trf", x_scale=1.0, xtol=1e-14, ftol=1e-14, gtol=1e-14,
-                        max_nfev=200)
-    X = unpack(sol.x)
+    # Each constraint touches only its primitives' parameters: a sparse Jacobian makes the
+    # finite-difference cost independent of the drawing's size.
+    from scipy.sparse import lil_matrix
+    rows = [len(residuals(c, edges, unpack(start))) for c in cons]
+    jac = lil_matrix((sum(rows) + n, n), dtype=int)
+    r0 = 0
+    for c, k in zip(cons, rows):
+        for i in {i for i, _ in c["refs"]}:
+            jac[r0:r0 + k, offs[i]:offs[i] + sizes[i]] = 1
+        r0 += k
+    for q in range(n):
+        jac[r0 + q, q] = 1
+    x, nfev = start, 0
+    for w in WEIGHTS:  # a soft penalty leaves residuals ~ move / w²; raising w removes them
+        sol = least_squares(fun, x, args=(w,), method="trf", jac_sparsity=jac, x_scale=1.0,
+                            xtol=1e-15, ftol=1e-15, gtol=1e-15, max_nfev=300)
+        x, nfev = sol.x, nfev + sol.nfev
+    X = unpack(x)
     res = [np.max(np.abs(residuals(c, edges, X))) for c in cons]
     out = [from_vec(e, X[i]) if i in X else dict(e) for i, e in enumerate(edges)]
     report = {"constraints": len(constraints), "solved": len(cons),
               "skipped": len(constraints) - len(cons),
               "max_residual": float(max(res)) if res else 0.0,
               "unsatisfied": int(sum(r > SOLVED_TOL for r in res)),
-              "moved": float(np.max(np.abs(sol.x - x0))) if n else 0.0,
-              "nfev": int(sol.nfev)}
+              "moved": float(np.max(np.abs(x - x0))) if n else 0.0,
+              "nfev": int(nfev)}
     return out, report
 
 

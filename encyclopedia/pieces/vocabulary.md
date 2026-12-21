@@ -172,11 +172,33 @@ One file per drawing next to the existing ones: `view_<view>.constraints.json`
 vertical, 4 parallel, 6 equal length, all `intent`); every labelled constraint has residual < 1e-6 on
 the exact geometry; the stepped block's hidden slab edges are labelled `visibility`.
 
+**Local sample (2026-12-21).** The first 50 parts of ABC chunk 0000 (23 kept with the 4 DeepCAD test
+parts) → 115 drawings, 16,857 labels: about 135 per orthographic and 164 per 3/4 drawing (54 and 76
+edges). Most common: coincident 6,367, tangent 3,255, point-on 2,536, equal length 1,369, vertical
+809, parallel 793. Basis: intent 64%, silhouette 26%, visibility 9%. View-dependent labels appear only
+in orthographic views (593), as intended. **5.1% of relations true in the drawing were rejected as
+accidental**; spot checks show real coincidences (e.g. two slanted edges in a plane x = const that look
+parallel from the top; curves tangent only in projection). Every label holds on the exact geometry
+within the labelling tolerances (worst: parallel 1.6e-4, i.e. edges parallel to 0.009° on the part).
+Labelling adds about 20% to export time (8.8 s per kept part on a Mac).
+
+Problems found on real parts and fixed: STEP files often store straight lines and circles as
+B-splines, which hid their 3D direction or circle (now recognized: accidental rejections fell from
+10.8% to 5.1%); loose matching linked tiny edges to neighbours (tolerance tightened to 1.5e-4); B-spline
+end tangents and 3D tangents of generic curves are now exact; tangencies where one edge disappears
+behind another are labelled `visibility`.
+
 **Solver.** SolveSpace has no ellipse entity and FreeCAD is a heavy install, so the spike is our own:
 find the primitives closest to the given ones that satisfy every constraint (scipy least squares,
 constraint residuals weighted 1000×). On the test parts, after perturbing every parameter by σ = 0.005,
 it restores all constraints (residual < 1e-7) and moves the geometry by < 0.05. B-splines are held
 fixed and constraints on them skipped. FreeCAD's solver can still cross-check it on the cluster.
+On the local sample: from the exact geometry it satisfies every label in all drawings tried; after
+perturbing every parameter by 0.005 (0.5% of the part) it restores all constraints in 22 of 25
+drawings (median largest move 0.011), about 5 s per drawing with a sparse Jacobian and staged
+weights (1e3 → 1e5 → 1e7). The 3 failures have edges shorter than the perturbation (flipped or
+collapsed); at 0.001, 2 of them solve. **Open:** ABC 00000026 view obl1 still leaves 11 constraints
+unsatisfied at 0.001 — check before relying on the solver for fitting.
 
 ## Decisions (2026-12-21)
 

@@ -1,10 +1,12 @@
 """Statistics and a visual review sheet for the constraint labels of an export.
 
-    python -m cad_trials.drawings.constraint_stats <out> [--sheet 12] [--seed 0]
+    python -m cad_trials.drawings.constraint_stats <out> [--sheet 12] [--seed 0] [--solver 20]
 
 Prints label counts by type, class, basis and view type, plus what was not labelled (accidental,
 unverified), and writes <out>/constraints_sheet.png: random drawings with their labels drawn on top
-(blue = intent, orange = visibility, purple = silhouette).
+(blue = intent, orange = visibility, purple = silhouette). With --solver N it also checks the labels
+with the solver: every label's residual on the exact geometry, and for N random drawings whether the
+solver restores all constraints after perturbing every parameter.
 """
 import argparse
 import json
@@ -126,15 +128,47 @@ def _sub_point(edge, pts, sub):
     return pts[len(pts) // 2]
 
 
+def solver_check(rows, n=20, seed=0, sigma=0.005):
+    from ..cadify.solver import LAYOUT, check, from_vec, solve, to_vec
+    worst = Counter()
+    bad = 0
+    for cpath, epath in rows:
+        e = json.loads(epath.read_text())["edges"]
+        c = json.loads(cpath.read_text())["constraints"]
+        r = check(e, c)
+        for t, v in r.items():
+            worst[t] = max(worst[t], v)
+        bad += any(v > 2e-4 for v in r.values())  # labelling tolerances: 0.01° ≈ 1.7e-4, 1e-5, 1e-4 rel
+    print(f"exact geometry: {bad} of {len(rows)} drawings have a label outside the labelling tolerances; "
+          f"worst by type: { {t: f'{v:.1e}' for t, v in worst.most_common()} }")
+    rng = np.random.default_rng(seed)
+    pick = random.Random(seed).sample(rows, min(n, len(rows)))
+    ok, moved, skipped = 0, [], 0
+    for cpath, epath in pick:
+        e = json.loads(epath.read_text())["edges"]
+        c = json.loads(cpath.read_text())["constraints"]
+        noisy = [from_vec(x, to_vec(x) + rng.normal(0, sigma, len(LAYOUT[x["type"]])))
+                 if x["type"] in LAYOUT else x for x in e]
+        _, rep_ = solve(noisy, c)
+        ok += rep_["unsatisfied"] == 0
+        moved.append(rep_["moved"])
+        skipped += rep_["skipped"]
+    print(f"perturbed (sigma {sigma}): solver restored all constraints in {ok} of {len(pick)} drawings; "
+          f"max move median {np.median(moved):.3f}; constraints skipped (on B-splines): {skipped}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("out")
     ap.add_argument("--sheet", type=int, default=12)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--solver", type=int, default=0, help="also run the solver check on N drawings")
     a = ap.parse_args()
     out = Path(a.out)
     rows = collect(out)
     report(rows)
+    if a.solver and rows:
+        solver_check(rows, a.solver, a.seed)
     if a.sheet and rows:
         sheet(rows, out / "constraints_sheet.png", a.sheet, a.seed)
         print("sheet:", out / "constraints_sheet.png")

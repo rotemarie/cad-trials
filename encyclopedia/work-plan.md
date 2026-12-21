@@ -91,6 +91,8 @@ multi-view sheets.
 - [ ] Compare the vectorizer's errors on synthetic rough sketches with the real-sketch catalogue
       (junction gaps, tangles): this measures the synthetic-to-real gap.
 - [ ] **Statistics:** primitives and constraints per drawing, by type and source (ABC vs DeepCAD).
+      Local sample done 2026-12-21 (115 drawings; see the vocabulary page); full numbers after the
+      cluster re-export. Tool: `python -m cad_trials.drawings.constraint_stats <out> --solver 25`.
 - [x] **Choose a constraint solver** — our own least-squares solver (`cad_trials/cadify/solver.py`)
       works for the whole vocabulary including ellipses; FreeCAD as a cross-check later. that handles ellipses. Candidates: FreeCAD's sketcher solver
       (planegcs; supports ellipses and elliptical arcs), SolveSpace (python-solvespace; check ellipse

@@ -59,6 +59,8 @@ class _Labeler:
                 dirs.append(m.direction)
             elif m.type == "circle":
                 dirs.append(_unit(np.cross(m.normal, self.d)))
+            elif m.plane_normal is not None and abs(float(m.plane_normal @ self.d)) < 1e-4:
+                dirs.append(_unit(np.cross(m.plane_normal, self.d)))  # planar curve seen edge-on
             else:
                 return None
         return dirs[0] if all(_par(dirs[0], x) for x in dirs[1:]) else None
@@ -372,6 +374,8 @@ class _Labeler:
         if m.type == "circle":
             return _unit(np.cross(m.normal, p3 - m.center)), True
         k = int(np.argmin(np.linalg.norm(m.points - p3, axis=1)))
+        if m.tangents is not None:  # exact tangent at the nearest sample (≤ half a sample step off)
+            return m.tangents[k], False
         k = min(max(k, 1), len(m.points) - 2)
         return _unit(m.points[k + 1] - m.points[k - 1]), False
 
@@ -403,6 +407,8 @@ class _Labeler:
                           np.linalg.norm(p3i - p3j) < T3 and _angle(ti, tj) < tol)
                     if ok:
                         self.add("tangent", refs, "core", "intent")
+                    elif self._is_cut(i, p) or self._is_cut(j, p):  # one edge ends behind the other
+                        self.add("tangent", refs, "core", "visibility")
                     else:
                         self.miss("tangent", "accidental")
 
