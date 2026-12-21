@@ -1,6 +1,7 @@
 # Cadification vocabulary: primitives and constraints
 
-*Last updated: 2026-12-21. Status: draft for review (work plan phase 2, step 1).*
+*Last updated: 2026-12-21. Status: decided (work plan phase 2, step 1); implemented by
+`cad_trials/drawings/link3d.py` and `constraints.py`.*
 
 The output language of cadification: what a 2D CAD drawing of a part seen in a parallel view is made
 of, and the constraints we label and predict. Everything in phase 2 implements this page: the
@@ -68,7 +69,11 @@ A constraint references primitives, optionally a sub-reference of each: `[edge i
 | `vertical` | line | direction vertical in the drawing within τa | the 3D direction is the part's up axis (Z), and the camera has no roll |
 
 `vertical` is core only because our cameras keep the part's up axis pointing up in the drawing,
-which is also how people draw. A rotated sketch would break it.
+which is also how people draw. A rotated sketch would break it; at inference time tolerances absorb
+small rotations.
+
+Lines labelled `vertical` or `horizontal` get no `parallel` links among themselves (implied), and no
+`perpendicular` between a vertical and a horizontal line (implied).
 
 ### View-dependent: hold only for edges on faces seen straight on
 
@@ -80,7 +85,8 @@ when **every** referenced edge is frontal.
 | Constraint | References | 2D test | Reason in 3D |
 |---|---|---|---|
 | `perpendicular` | line, line | directions at 90° within τa | perpendicular in 3D, both frontal |
-| `horizontal` | line | direction horizontal within τa | 3D direction perpendicular to the up axis, frontal |
+| `horizontal` | line | direction horizontal within τa | 3D direction is a part axis (X or Y), frontal |
+| `vertical` (non-Z) | line | direction vertical within τa | 3D direction is a part axis other than Z, frontal (e.g. Y edges in the top view) |
 | `equal_length` (non-parallel) | line, line | lengths within τr | equal in 3D, both frontal |
 
 In an orthographic view every face parallel to the drawing is frontal, which is the flat-profile
@@ -146,15 +152,37 @@ One file per drawing next to the existing ones: `view_<view>.constraints.json`
 - `view_type`: `orthographic` (view direction along a part axis) or `oblique`.
 - `frontal`: indices of frontal edges.
 - `src3d`: for each 2D edge, the 3D model edges it came from (several if cleanup merged pieces; empty
-  for outlines).
+  for outlines). Found by projecting every model edge with the same camera and matching curves; where
+  several project onto the same 2D curve, the one nearest the viewer is the visible one.
 - Groups (all parallel lines of one direction, all endpoints at one corner, all coaxial circles) are
   stored as a star: every member references the group's lowest-index edge.
 
-## Open questions for review
+## Implementation (2026-12-21)
 
-1. Is `vertical` as a core constraint right, given real sketches may be slightly rotated? (The
-   alternative: view-dependent, labelled only in orthographic views.)
-2. Should `visibility` constraints be predicted by the models, or rebuilt after the fact from which
-   lines are in front?
-3. Symmetry is common in mechanical parts and survives a parallel projection as an affine
-   (skewed) symmetry. Worth adding now or later?
+| Code | What it does |
+|---|---|
+| `cad_trials/drawings/link3d.py` | Links each drawn edge to its 3D model edge(s): every model edge is projected with the same camera and matched to the drawn curves (tolerance 1.5e-4); where several overlap, the one nearest the viewer wins; a source must cover ≥ 25% of the best source's samples. Also `is_frontal`, `view_type`, and `lift` (2D point → visible 3D point). |
+| `cad_trials/drawings/constraints.py` | The labeler: every relation in this page, its 2D test, its 3D reason, stars for groups, accidental / unverified counts. Analytic tangents for arcs, ellipses and B-splines. |
+| `cad_trials/drawings/export.py` | Writes `view_<view>.constraints.json` for every drawing. |
+| `cad_trials/drawings/constraint_stats.py` | Label statistics and a review sheet with the labels drawn on the drawings. |
+| `cad_trials/cadify/solver.py` | A least-squares constraint solver for this vocabulary, ellipses included (see below). |
+
+**Checks.** Unit tests on a box, cylinder, plate with a hole, slotted block and a stepped block
+(occlusion), in 3/4, front and top views: exact expected labels (e.g. a 3/4 box: 11 coincident, 3
+vertical, 4 parallel, 6 equal length, all `intent`); every labelled constraint has residual < 1e-6 on
+the exact geometry; the stepped block's hidden slab edges are labelled `visibility`.
+
+**Solver.** SolveSpace has no ellipse entity and FreeCAD is a heavy install, so the spike is our own:
+find the primitives closest to the given ones that satisfy every constraint (scipy least squares,
+constraint residuals weighted 1000×). On the test parts, after perturbing every parameter by σ = 0.005,
+it restores all constraints (residual < 1e-7) and moves the geometry by < 0.05. B-splines are held
+fixed and constraints on them skipped. FreeCAD's solver can still cross-check it on the cluster.
+
+## Decisions (2026-12-21)
+
+1. `vertical` stays core (our cameras and people both draw the up axis vertical); tolerances at
+   inference handle slightly rotated sketches.
+2. `visibility` constraints are predicted by the models like any other: they keep the 2D drawing
+   consistent when it is edited.
+3. Symmetry is deferred. It survives a parallel projection as an affine (skewed) symmetry, but is the
+   hardest relation to label and use; revisit after the fitting baseline.

@@ -2,7 +2,7 @@
 
     python -m cad_trials.drawings.export <step_dir> <out> --source abc --shard K --nshards N
 
-Writes <out>/<source>/<id>/view_<name>.{svg,json} for the 5 views and appends one row per part to
+Writes <out>/<source>/<id>/view_<name>.{svg,json,constraints.json} for the 5 views and appends one row per part to
 <out>/<source>/index_<shard>.csv. Parts already in the index are skipped, so a crashed shard can
 simply be rerun. Parts run in one long-lived worker process that is restarted when a part exceeds
 --timeout, because loading Open Cascade per part would cost seconds each time.
@@ -10,6 +10,7 @@ simply be rerun. Parts run in one long-lived worker process that is restarted wh
 import argparse
 import csv
 import importlib
+import json
 import multiprocessing as mp
 import os
 import re
@@ -32,8 +33,10 @@ def part_id(step_path: Path, source: str) -> str:
 
 def export_part(step_path: Path, out_root: Path, source: str, seen_hashes: set, edge_cap: int = 400):
     """Draw one part. Returns (status, per-view edge counts, geometry hash); adds the hash on success."""
+    from .constraints import label
     from .edges import cleanup, junctions
     from .filters import geometry_hash, is_trivial, load_part
+    from .link3d import link
     from .project import normalize, project
     from .writers import check_consistency, write_view
 
@@ -58,7 +61,10 @@ def export_part(step_path: Path, out_root: Path, source: str, seen_hashes: set, 
     tmp, final = out_root / source / f"{pid}.tmp", out_root / source / pid
     shutil.rmtree(tmp, ignore_errors=True)
     for v, edges in drawn:
-        write_view(tmp, source, pid, v, edges, junctions(edges))
+        juncs = junctions(edges)
+        write_view(tmp, source, pid, v, edges, juncs)
+        (tmp / f"view_{v.name}.constraints.json").write_text(
+            json.dumps(label(edges, juncs, link(edges, shape, v))))
         if not check_consistency(tmp / f"view_{v.name}.svg", tmp / f"view_{v.name}.json"):
             shutil.rmtree(tmp, ignore_errors=True)
             return "skipped:inconsistent", [], h
@@ -189,7 +195,7 @@ def main():
     ap.add_argument("--source", required=True, choices=["abc", "deepcad"])
     ap.add_argument("--shard", type=int, default=0)
     ap.add_argument("--nshards", type=int, default=1)
-    ap.add_argument("--timeout", type=float, default=60.0, help="seconds per part")
+    ap.add_argument("--timeout", type=float, default=90.0, help="seconds per part (labels add ~20%% to projection)")
     ap.add_argument("--edge-cap", type=int, default=400, help="skip parts with more edges in any view")
     ap.add_argument("--limit", type=int, default=0, help="only the first N files (0 = all)")
     a = ap.parse_args()

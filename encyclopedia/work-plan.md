@@ -61,9 +61,11 @@ multi-view sheets.
 
 - [x] **Vocabulary drafted 2026-12-21:** [pieces/vocabulary.md](pieces/vocabulary.md) (primitives,
       core + view-dependent constraints, 3D-verified labels with a `basis`). Under review.
-- [ ] **Define the primitive set:** line, circular arc, circle, ellipse, elliptical arc; B-spline as a
+- [x] **Implemented 2026-12-21** (details on the vocabulary page): 3D link, labeler, export
+      integration, statistics and review sheet, solver spike. Steps below are done unless open.
+- [x] **Define the primitive set:** line, circular arc, circle, ellipse, elliptical arc; B-spline as a
       fallback. Write it down with parameterizations (one page in the encyclopedia).
-- [ ] **Define the constraint vocabulary in two parts.**
+- [x] **Define the constraint vocabulary in two parts.**
       - *Core* (holds in every parallel view): coincident (endpoint–endpoint, endpoint-on-curve),
         parallel, collinear, tangent, concentric, midpoint, equal length *of parallel segments*,
         "same-plane circles" (ellipses with the same shape and orientation).
@@ -72,10 +74,11 @@ multi-view sheets.
         for faces parallel to the drawing; equal length along the three axes in isometric views;
         none in a general oblique view.
       See [concepts](deep-dives/concepts.md#what-survives-a-parallel-projection).
-- [ ] **Decide how the model knows which view-dependent constraints apply:** classify the view type
+- [ ] **Decide how the model knows which view-dependent constraints apply** (labels carry
+      `view_type` and `frontal`, so both options are possible): classify the view type
       (orthographic / isometric / oblique) per drawing, or decide per region whether a face is
       frontal. The exporter knows the camera and each face's normal, so both can be labelled.
-- [ ] **Constraint labeler:** compute these constraints from the exporter's edge JSON with
+- [x] **Constraint labeler:** compute these constraints from the exporter's edge JSON with
       tolerances in normalized units, view-dependent ones only where they truly hold in 3D (the
       exporter's camera and source faces tell us); unit tests on hand-built shapes (box, cylinder, plate with
       holes). Store as `view_<view>.constraints.json` next to each drawing.
@@ -88,7 +91,8 @@ multi-view sheets.
 - [ ] Compare the vectorizer's errors on synthetic rough sketches with the real-sketch catalogue
       (junction gaps, tangles): this measures the synthetic-to-real gap.
 - [ ] **Statistics:** primitives and constraints per drawing, by type and source (ABC vs DeepCAD).
-- [ ] **Choose a constraint solver** that handles ellipses. Candidates: FreeCAD's sketcher solver
+- [x] **Choose a constraint solver** — our own least-squares solver (`cad_trials/cadify/solver.py`)
+      works for the whole vocabulary including ellipses; FreeCAD as a cross-check later. that handles ellipses. Candidates: FreeCAD's sketcher solver
       (planegcs; supports ellipses and elliptical arcs), SolveSpace (python-solvespace; check ellipse
       support), Onshape's API (what Vitruvion used; network-bound). Try the simplest end to end on
       one drawing.

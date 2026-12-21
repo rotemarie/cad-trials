@@ -19,6 +19,7 @@ Each STEP part becomes 5 clean line drawings, `front`, `top`, `right` and two ob
 ```
 <out>/<source>/<id>/view_<view>.svg    clean drawing, one <path> per edge, y down
 <out>/<source>/<id>/view_<view>.json   edge ground truth (below)
+<out>/<source>/<id>/view_<view>.constraints.json   constraint labels, checked in 3D (since 2026-12-21)
 <out>/<source>/index_<shard>.csv       one row per part: status, geometry hash, edges per view, seconds
 <out>/parts.csv                        after finalize: kept parts and their train/val/test split
 <out>/contact_<source>.png             visual QA sheet
@@ -32,13 +33,22 @@ frame); ellipse angles are parametric, from the major axis. `junctions` lists wh
 `"approx": true` were fitted to an unusual curve type. B-splines of degree > 3 are exact in the JSON
 and fitted with cubics (≤ 1e-6) in the SVG, since SVG only has cubic curves.
 
+Constraint JSON (since 2026-12-21; definitions in `encyclopedia/pieces/vocabulary.md`): `view_type`
+(`orthographic` / `oblique`), `frontal` (edges in a plane parallel to the drawing), `src3d` (the model
+edges each drawn edge came from), `constraints` (each with `type`, `refs` = [[edge, start|end|center|whole],
+…], `class` = `core` / `view_dependent`, `basis` = `intent` / `visibility` / `silhouette`), and the
+counts of relations true in 2D but not labelled (`accidental`, `unverified`). Code:
+`cad_trials/drawings/link3d.py` (2D→3D link), `constraints.py` (labeler). Summary and review sheet:
+`python -m cad_trials.drawings.constraint_stats <out>`. Labelling adds about 20% to a part's export
+time, so the default `--timeout` is now 90 s (was 60 s).
+
 Known label quirk: when a cylinder's seam lies exactly on its silhouette (an axis-aligned cylinder in
 the front/top/right views), that one side line is labelled `sharp` instead of `outline`. The line
 itself is correct.
 
 Part statuses: `ok`, or `skipped:` + `load_failed`, `no_solid`, `multi_body`, `trivial` (plain box or
 ≤ 3 faces), `duplicate` (same geometry earlier in the shard), `empty_view`, `too_dense` (> 400 edges
-in a view), `inconsistent` (an SVG did not trace its JSON edges within 1e-4), `timeout` (> 60 s),
+in a view), `inconsistent` (an SVG did not trace its JSON edges within 1e-4), `timeout` (> 90 s; 60 s before 2026-12-21),
 `crash`, `error:<type>`. After finalize also `duplicate_cross`
 (same ABC id or geometry as a part kept from another shard or source; ABC wins).
 

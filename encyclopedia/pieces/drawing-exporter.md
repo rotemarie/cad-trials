@@ -72,6 +72,7 @@ features), and assigns train/val/test **by part**, so all 5 views of a part land
 ```
 <out>/<source>/<id>/view_<view>.svg    clean drawing, one <path> per edge, y pointing down
 <out>/<source>/<id>/view_<view>.json   answer key for that SVG
+<out>/<source>/<id>/view_<view>.constraints.json   constraint labels, checked in 3D (2026-12-21)
 <out>/<source>/index_<shard>.csv       one row per part: status, geometry hash, edges per view, seconds
 <out>/parts.csv                        after finalize: kept parts and their split
 <out>/contact_<source>.png             visual QA sheet
@@ -177,9 +178,14 @@ edge-on are nearly a single line; `make_rough.py` drops those (short/long side <
 - **2026-12-14:** run notes: one ABC shard needed 32 GB for one large part; a start-up race on
   `nshards.txt` was fixed; group storage was over quota, so output is in `/home/ariero/cad-trials`.
 
+- **2026-12-21:** constraint labels added to every drawing (`view_<view>.constraints.json`): each
+  drawn edge is linked back to its 3D model edge, and relations are labelled only when they also hold
+  on the part (or come from occlusion or a silhouette). Definitions and format:
+  [vocabulary.md](vocabulary.md). Default timeout raised from 60 s to 90 s.
+
 ## Next steps
 
+- Re-export the pilot on the cluster so every drawing gets its constraint labels.
 - Compare 20 of our DeepCAD drawings with CAD-VGDrawing's for the same ids (style check).
-- Run `make_rough.py` on the train split for vectorizer fine-tuning.
 - Decide whether to export more ABC chunks (about 3,500 usable parts each).
 - Use the edge JSON as ground truth when designing cadification.
