@@ -1,6 +1,6 @@
 # Literature
 
-*Last updated: 2026-12-19*
+*Last updated: 2026-12-20*
 
 Every paper the thesis builds on or positions against, explained plainly. Sources: the
 "Literature Review: Sketch-to-CAD" doc (<https://claude.ai/artifact/LG284rkXMShVBMZ5oo2vGF>, 13 papers,
@@ -15,7 +15,7 @@ title is its BibTeX key.
 | **We use it** (stage 1) | [Deep Sketch Vectorization](#12-deep-sketch-vectorization-2024) | The vectorizer we run, measured and plan to fine-tune |
 | **We use its data** | [DeepCAD](#1-deepcad-2021), [Drawing2CAD](#6-drawing2cad-2025) (CAD-VGDrawing), [CADSketchNet](#8-cadsketchnet-2021) | 3D parts and recipes; clean drawings; real test sketches |
 | **Precedent we follow** | [SketchCleanNet](#9-sketchcleannet-2022), [SketchCleanGAN](#10-sketchcleangan-2024), [Lee et al. 2019](#19-lee-et-al-2019) | They had no real pairs either and trained on synthetic rough sketches; Lee et al.'s roughening is our style 08 |
-| **Direct competitors for 2D cadification** (RQ2) | [Vitruvion](#15-vitruvion-2022), [PICASSO](#16-picasso-2025), [DAVINCI](#17-davinci-2024), [CAD as Language](#14-computer-aided-design-as-language-2021) | Image → 2D CAD sketch. PICASSO and DAVINCI are planned baselines |
+| **Direct competitors for 2D cadification** (RQ2) | [Vitruvion](#15-vitruvion-2022), [PICASSO](#16-picasso-2025), [DAVINCI](#17-davinci-2024), [CAD as Language](#14-computer-aided-design-as-language-2021), [PpaCAD](#20-ppacad-parametric-primitive-analysis-with-vit-2024), [PPI-Net](#21-ppi-net-2023), [Sketch2CAD GAN](#22-sketch2cad-gan-2026) | Image → 2D CAD sketch. PICASSO and DAVINCI are planned baselines |
 | **2D CAD data and generation** | [SketchGraphs](#13-sketchgraphs-2020), [SketchDNN](#4-sketchdnn-2025) | The big parametric-sketch dataset; a generator trained on it |
 | **Idea we borrow** | [CLR-Wire](#3-clr-wire-2025) | Store a drawing as curves + "which curves meet", which handles the vectorizer's missing connectivity |
 | **Drawing → 3D CAD** (context, possible 3D branch) | [Free2CAD](#5-free2cad-2022), [Drawing2CAD](#6-drawing2cad-2025), [Sketch2CAD](#7-sketch2cad-2023) | None takes a raster hand sketch of a mechanical part |
@@ -261,6 +261,13 @@ before relying on details.*
   hand-drawn sketches.
 - **For us:** the "learned constraint model" option in cadification approach 1 follows its style.
   Its hand-drawn inputs are mostly synthetic perturbations of CAD sketches.
+- **Details (read 2026-12-20, arXiv HTML v2):** 4 primitive types (line, arc, circle, point; no
+  ellipses), 13 constraint types, 6-bit quantization, at most 16 primitives, 1.7M filtered SketchGraphs
+  sketches. Hand-drawn images are Gaussian-process (Matérn-3/2) perturbations plus affine augmentation;
+  real tablet drawings are used for testing only (75.9% primitive token accuracy on them). The
+  constraint model p(C|P) takes **primitives only**, trained with noised primitives (90.6% token
+  accuracy on noisy input), so it can sit after our own fitting step if fed its format. Code and
+  weights: <https://lips.cs.princeton.edu/vitruvion> (not checked).
 
 ### 16. PICASSO (2025)
 *Karadeniz, Mallis, Mejri, Cherenkova, Kacem, Aouada. "PICASSO: A Feed-Forward Framework for Parametric Inference of CAD Sketches via Rendering Self-Supervision." WACV 2025.* [`karadeniz2025picasso`]
@@ -268,12 +275,94 @@ before relying on details.*
   self-supervised loss (render the prediction, compare with the image).
 - **For us:** a planned **image-based baseline** for RQ2: run it on the raster sketch directly,
   skipping vectorization, to test whether vectorization helps.
+- **Details (read 2026-12-20, arXiv 2407.13394v2):** DETR-style feed-forward network (SPN) plus a
+  learned differentiable renderer (SRN) that lets it train from images without parameter labels
+  (zero-shot) or with few labels (16k-shot). **No constraints**; paired with Vitruvion's constraint
+  model it reaches 0.62 next-token constraint accuracy on hand-drawn input. Same 4 primitives, 128×128,
+  at most 16 primitives. Hand-drawn inputs are Vitruvion's synthetic ones; no real sketches evaluated.
+  About 10× faster than Vitruvion. No code link found.
 
 ### 17. DAVINCI (2024)
 *Karadeniz, Mallis, Mejri, Cherenkova, Kacem, Aouada. "DAVINCI: A Single-Stage Architecture for Constrained CAD Sketch Inference." BMVC 2024.* [`karadeniz2024davinci`]
 - Predicts primitives **and** constraints jointly from a sketch image, in one stage.
 - **For us:** the other planned image-based baseline, and the closest existing method to our 2D
   output (primitives + constraints).
+- **Details (read 2026-12-20, arXiv 2410.22857):** U-Net/ResNet34 + DETR transformer; constraints are
+  classified per pair of primitive sub-references (start/end/mid/whole) from per-node embeddings
+  (Relationformer idea). Same 4 primitives and 13 constraints as Vitruvion. Constraint F1 0.63 vs 0.19
+  (precise) and 0.63 vs 0.24 (synthetic hand-drawn) for Vitruvion; most of the gain comes from joint
+  prediction. **Constraint-Preserving Transformations**: FreeCAD moves points and re-solves, giving new
+  sketches with the same constraints (CPTSketchGraphs, 80M sketches,
+  <https://github.com/cvi2snt/CPTSketchGraphs>). No real hand drawings; no model code link found.
+
+### 20. PpaCAD: Parametric Primitive Analysis with ViT (2024)
+*Xiaogang Wang, Liang Wang, Hongyu Wu, Guoqiang Xiao, Kai Xu. "Parametric Primitive Analysis of CAD Sketches with Vision Transformer." IEEE Trans. Industrial Informatics 2024.* (arXiv 2407.00410; PICASSO calls it PpaCAD.) Read 2026-12-20.
+- Two separate set-prediction networks: a ViT + DETR primitive network, and a constraint network
+  whose **only input is a set of primitives** (pointer module picks the referenced primitives).
+- Reported constraint accuracy about 96% on noisy primitives vs about 58% for Vitruvion; applying the
+  predicted constraints improves primitive accuracy (87.3% → 89.3%).
+- Same 4 primitives, 6-bit quantization; dataset sizes and how its "hand-drawn" images are made are
+  not stated; no real hand drawings; no code.
+- **For us:** structurally the closest to our fitting option (primitives first, then a constraint
+  network on primitives alone), but not released.
+
+### 21. PPI-Net (2023)
+*Liang Wang, Xiaogang Wang. "PPI-Net: End-to-End Parametric Primitive Inference." arXiv 2308.01521, 2023.* Read 2026-12-20.
+- DETR-style primitive detector with DN-DETR denoising queries; continuous parameters with L1 +
+  Chamfer losses. **No constraints**: in its demo the user adds them by hand in Onshape.
+- Tested on real tablet drawings (Vitruvion's protocol): 93.2% type accuracy vs 91.0% Vitruvion,
+  about 2.5× fewer FLOPs. No venue, no code.
+- **For us:** a primitive-only reference point; same group as PpaCAD.
+
+### 22. Sketch2CAD (GAN, 2026)
+*Xiaogang Wang, Yuncong Liu, Yu Zhang. "Sketch2CAD: Generative Adversarial Network for Automated Conversion of Hand-Drawn Sketches to Parametric CAD Models." ICRA 2026* (from the Papers with Code listing; not confirmed in the ICRA programme). Abstract only, 2026-12-20.
+- GAN cleans the freehand sketch → semantic segmentation into lines, circles, arcs, points →
+  post-processing extracts primitives and infers constraints. Claims 94.56% primitive accuracy.
+- Networks, data, whether constraints are rule-based, and code are all unknown. Not the same as
+  Li et al. 2020 or [Yang 2023](#7-sketch2cad-2023).
+- **For us:** the closest published version of "clean up, then fit" (our fitting option), working on
+  a raster image rather than vector strokes.
+
+## F. Interactive sketch-guided generation (for Andrei's draft, 2026-12-21)
+
+Andrei's draft proposal (interactive, accumulative diffusion for engineering illustrations) is compared
+with ours in [proposals/three-directions.md](proposals/three-directions.md). Its closest prior work:
+
+### 19. DoodleAssist (2025)
+*Mo, Shen, Simo-Serra, Wang. "DoodleAssist: Progressive Interactive Line Art Generation with Latent Distribution Alignment." IEEE TVCG 2025.* [Project](https://markmohr.github.io/DoodleAssist), [code](https://github.com/MarkMoHR/DoodleAssist)
+- **Goal:** interactive, progressive line-art generation from sketches and text prompts.
+- **Method:** the user draws, edits or deletes strokes in an SVG editor over many rounds; a mask is
+  computed from the changed strokes; only that region is regenerated (Stable Diffusion 1.5 for line art,
+  plus ControlNeXt), and the rest is copied from the previous result's latent. "Latent distribution
+  alignment" smooths the seam between the two.
+- **Domain:** anime, characters, animals, objects, scenes; no technical drawings.
+- **Evaluation:** comparisons with iterative sketch-to-image methods and a user study (details not read).
+- **For us:** the direct competitor to Andrei's draft, with public code; a ready baseline.
+
+### 20. SketchAssist (2026)
+*Zou et al. (Baidu). "SketchAssist: A Practical Assistant for Semantic Edits and Precise Local Redrawing." CVPR 2026.* [arXiv 2512.14140](https://arxiv.org/abs/2512.14140)
+- **Goal:** edit line-art sketches by text instruction (add / remove / replace attributes) or by
+  redrawing a masked region along user guidance lines, keeping the rest intact.
+- **Method:** FLUX.1-Kontext fine-tuned with LoRA; sketch, mask and guidance lines packed into the RGB
+  channels; a task-guided mixture of LoRA experts; training data from synthetic multi-step edit chains.
+- **Evaluation:** 200-sketch test sets per task; CLIP/DINO, VIEScore, LPIPS, PSNR/SSIM; user study.
+  Beats ICEdit, FLUX.1 Kontext, Step1X-Edit, Qwen-Image-Edit, SketchEdit, BrushNet, MagicQuill.
+- **Limitations:** stateless per call (no memory of user vs. generated content); character line art
+  only; no code found.
+- **For us:** shows local sketch editing with diffusion is well covered for illustration.
+
+### 21. CoProSketch (2025)
+*Zhan, Li, et al. (Zhejiang University, Alibaba). "CoProSketch: Controllable and Progressive Sketch Generation with Diffusion Model." arXiv 2504.08259.*
+- **Goal:** text + bounding box → rough sketch → (optional manual edit) → detailed sketch.
+- **Method:** fine-tuned SDXL that generates sketches as unsigned distance fields (raw binary sketches
+  trained badly), then decodes them to line images.
+- **Evaluation:** aesthetic and CLIP scores on ~100 prompts; user study with 33 people.
+- **For us:** another raster, general-domain sketch generator; its distance-field representation echoes
+  Deep Sketch Vectorization.
+
+Also cited in Andrei's draft and not yet read: ControlNet (Zhang et al., ICCV 2023), SketchRefiner
+(TVCG 2025), SketchEvo (ICLR 2026), Smart Inker (Simo-Serra et al., SIGGRAPH 2018), layer-wise memory
+editing (Kim et al., CVPR 2025), multi-turn consistent editing (Zhou et al., ICCV 2025).
 
 ## Considered earlier (archived 3D plans)
 

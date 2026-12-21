@@ -62,6 +62,7 @@ A 3D branch (sketch → 3D CAD model) may be added later. Earlier 3D attempts ar
 | [pieces/vectorizer.md](pieces/vectorizer.md) | The vectorization paper explained, our setup, the failure catalogue and its results, the fine-tuning plan and its data generator |
 | [pieces/drawing-exporter.md](pieces/drawing-exporter.md) | How 3D parts become exact, labelled 2D drawings, what the labels are, and pilot results |
 | [literature.md](literature.md) | Every paper we cite, explained plainly, and the role each plays for us |
+| [proposals/three-directions.md](proposals/three-directions.md) | Andrei's interactive-diffusion draft vs. our sketch → 2D CAD vs. a combination; closest prior work (2026-12-21) |
 | [file-types.md](file-types.md) | What each file format actually contains (PNG, SVG, STEP, STL, our JSON, …) and the 2D/3D representation vocabulary |
 
 ## Open questions (sent to Andrei, December 2026)
