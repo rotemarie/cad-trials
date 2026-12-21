@@ -31,7 +31,8 @@ designer meant. This is exactly the second half of cadification.
 
 ## What survives a parallel projection
 
-Our drawings are **oblique views** of 3D parts, drawn (approximately) as a *parallel projection*: all
+Our drawings are views of 3D parts — mostly **oblique (3/4)**, also orthographic (front/top/side) —
+drawn (approximately) as a *parallel projection*: all
 points move along the same direction onto the drawing plane. Mathematically this is an **affine map**
 per plane of the part. Affine maps keep some relations and destroy others:
 
@@ -44,6 +45,14 @@ per plane of the part. Affine maps keep some relations and destroy others:
 | Centres: concentric circles → concentric ellipses | Circles stay circles: they become **ellipses** |
 | Equal lengths of *parallel* segments | Equal radius of circles in non-parallel planes |
 | Circles in parallel planes → ellipses of the same shape and orientation | |
+
+**Faces seen straight on are the exception.** When a face is parallel to the drawing plane, the
+projection is just a shift and scale for that face, so *everything* on it survives: right angles,
+horizontal/vertical, equal lengths, true circles. That is the whole drawing in an orthographic view
+(front/top/side) for the faces facing you, and it's exactly the flat-profile setting of SketchGraphs.
+In an **isometric** view (a special 3/4 view) the three axes are foreshortened equally, so equal
+lengths along the axis directions survive too. Our vocabulary is therefore a **core** (left column,
+every view) plus **view-dependent** constraints (right column, only for frontal faces).
 
 Every flat-profile method (SketchGraphs, Vitruvion, DAVINCI, PICASSO, …) learns the right-hand
 column's constraints as some of its most common ones, and none has an ellipse. That's the core

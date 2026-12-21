@@ -1,6 +1,6 @@
 # Work plan
 
-*Last updated: 2026-12-21. Direction C, chosen 2026-12-21: interactive accumulative cadification,
+*Last updated: 2026-12-21 (scope: any parallel view). Direction C, chosen 2026-12-21: interactive accumulative cadification,
 with the one-shot pipeline (B) built first. Formal statement: [`proposal/proposal.tex`](../proposal/proposal.tex).*
 
 Phases run roughly in order; each lists its goal, the steps, what it produces, what information we
@@ -53,22 +53,32 @@ Goal: decide whether to use Deep Sketch Vectorization fine-tuned or as released 
 - [ ] Decide: keep fine-tuned weights only if junction gaps drop clearly without new failures.
 
 **Produces:** a vectorizer to build on, and RQ1's result. **Information to collect:** GPU hours per
-epoch on the cluster's GPUs; whether to include orthographic views in training (CADSketchNet is
-almost all oblique). **Done when:** the decision is recorded on the vectorizer page.
+epoch on the cluster's GPUs. Train on oblique **and** orthographic views (scope since 2026-12-21:
+any parallel view). **Done when:** the decision is recorded on the vectorizer page.
 
 ## Phase 2. Cadification data and vocabulary (2–3 weeks)
 
-Goal: training and test data for cadification, in a representation that fits oblique views.
+Goal: training and test data for cadification, in a representation that fits any parallel view:
+oblique (3/4), isometric and orthographic (front/top/side). Out of scope: strong perspective,
+multi-view sheets.
 
 - [ ] **Define the primitive set:** line, circular arc, circle, ellipse, elliptical arc; B-spline as a
       fallback. Write it down with parameterizations (one page in the encyclopedia).
-- [ ] **Define the constraint vocabulary.** Only relations preserved by parallel projection:
-      coincident (endpoint–endpoint, endpoint-on-curve), parallel, collinear, tangent,
-      concentric, midpoint, equal length *of parallel segments*, and "same-plane circles" (ellipses
-      with the same shape and orientation). Excluded: perpendicular, horizontal/vertical, equal
-      length of non-parallel edges, angles. See [concepts](deep-dives/concepts.md#what-survives-a-parallel-projection).
+- [ ] **Define the constraint vocabulary in two parts.**
+      - *Core* (holds in every parallel view): coincident (endpoint–endpoint, endpoint-on-curve),
+        parallel, collinear, tangent, concentric, midpoint, equal length *of parallel segments*,
+        "same-plane circles" (ellipses with the same shape and orientation).
+      - *View-dependent* (holds only for faces seen straight on): perpendicular, horizontal/vertical,
+        equal length in different directions, true circles, angles. All of them in orthographic views
+        for faces parallel to the drawing; equal length along the three axes in isometric views;
+        none in a general oblique view.
+      See [concepts](deep-dives/concepts.md#what-survives-a-parallel-projection).
+- [ ] **Decide how the model knows which view-dependent constraints apply:** classify the view type
+      (orthographic / isometric / oblique) per drawing, or decide per region whether a face is
+      frontal. The exporter knows the camera and each face's normal, so both can be labelled.
 - [ ] **Constraint labeler:** compute these constraints from the exporter's edge JSON with
-      tolerances in normalized units; unit tests on hand-built shapes (box, cylinder, plate with
+      tolerances in normalized units, view-dependent ones only where they truly hold in 3D (the
+      exporter's camera and source faces tell us); unit tests on hand-built shapes (box, cylinder, plate with
       holes). Store as `view_<view>.constraints.json` next to each drawing.
 - [ ] **Link rough sketches back to exact labels:** `make_rough.py`'s index CSV already records the
       canvas transform and distortion seed; write the loader that returns (rough PNG, vectorized
@@ -81,7 +91,9 @@ Goal: training and test data for cadification, in a representation that fits obl
       support), Onshape's API (what Vitruvion used; network-bound). Try the simplest end to end on
       one drawing.
 
-**Information to collect:** solver ellipse support and Python usability · licence terms of
+**Information to collect:** **how many CADSketchNet sketches are orthographic** (front/top/side)
+vs. oblique — decides whether we must collect real orthographic sketches for testing · solver
+ellipse support and Python usability · licence terms of
 SketchGraphs (if used for pretraining) · how many exported drawings exceed what a model can take
 (edge-count distribution). **Done when:** a training triple loader exists and constraint labels are
 checked by eye on 20 drawings.
@@ -126,8 +138,9 @@ Goal: test whether working from vector strokes beats working from the raster ima
 
 - [ ] **Vitruvion** (only method with released code: <https://lips.cs.princeton.edu/vitruvion>,
       <https://github.com/PrincetonLIPS/vitruvion>): set up, run the released model on our raster
-      sketches as-is (expected to fail: no ellipses, flat profiles), then retrain on our synthetic
-      oblique drawings with ellipse added to its primitive set.
+      sketches as-is (expected to fail on oblique views: no ellipses; should do better on
+      orthographic ones, its native setting), then retrain on our synthetic drawings with ellipse
+      added to its primitive set. Report oblique and orthographic results separately.
 - [ ] **DAVINCI** (no code): decide with Andrei whether a reimplementation is worth it. If yes,
       reimplement its joint primitive/constraint head on our data; its architecture is fully
       described (see [deep-dives/davinci-picasso.md](deep-dives/davinci-picasso.md)).
@@ -143,7 +156,8 @@ Goal: the thesis's own one-shot model.
       (type + parameters, set prediction with Hungarian matching, as DAVINCI/PICASSO) plus an
       adjacency list (which primitives meet, as CLR-Wire) plus constraints (pair head over primitive
       embeddings, as DAVINCI). Train constraint parts on noisy primitives (Vitruvion's lesson).
-- [ ] Optional: pretrain on SketchGraphs flat profiles, fine-tune on our oblique drawings.
+- [ ] Optional: pretrain on SketchGraphs flat profiles (≈ orthographic faces), fine-tune on our
+      oblique and orthographic drawings.
 - [ ] Optional: rendering self-supervision on unlabelled real sketches (PICASSO's idea) to narrow
       the synthetic-to-real gap.
 - [ ] Optional: constraint-preserving augmentation (DAVINCI's CPT) on DeepCAD recipes: perturb a
@@ -203,13 +217,15 @@ Goal: training and test sessions for the interactive update.
 | CADSketchNet licence terms (CC BY-NC-SA) | Publishing figures of its sketches | Dataset README |
 | Ethics approval for a user study | Phase 9 | BGU ethics committee |
 | ParaCAD's real drawings: what they are | Possible extra test data | modelscope.cn/datasets/yuwenbonnie/ParaCAD-Dataset |
+| CADSketchNet sketches by view type | Real orthographic test data, or the need to collect it | Count on the cluster (`ESB_Sketches/`) |
 
 ## Risks
 
 | Risk | Mitigation |
 |---|---|
 | Vectorizer fine-tuning doesn't help | Use the released model at 768 px; cadification must tolerate its failures |
-| Constraint inference on oblique views is ambiguous (near-parallel lines in perspective-ish sketches) | Projection-invariant vocabulary; candidates for the user to pick in the interactive mode |
+| Constraint inference on oblique views is ambiguous (near-parallel lines in perspective-ish sketches) | Core vocabulary that holds in every parallel view; tolerances for mild perspective; candidates for the user to pick in the interactive mode |
+| Few real orthographic test sketches | Count CADSketchNet by view type; collect a small set ourselves if needed |
 | Synthetic-to-real gap | Two-level roughening; rendering self-supervision on real sketches; annotated real subset |
 | No solver handles ellipses well | Keep ellipses as fitted primitives with geometric (not solver) constraints; or represent them through the circle in 3D |
 | Scope: interactive part runs late | Phases 3–6 alone answer RQ1, RQ2 and RQ4 and stand as a thesis |

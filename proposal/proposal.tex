@@ -49,7 +49,8 @@ only the primitives the edit affects and keeps everything the user has already
 accepted, using the constraints to work out what an edit implies. Both stages
 are trained on synthetic data made from 3D CAD models and evaluated on real
 hand-drawn sketches from the CADSketchNet dataset. The expected contributions
-are a sketch-to-2D-CAD pipeline for oblique views of mechanical parts, an
+are a sketch-to-2D-CAD pipeline for mechanical parts drawn in any parallel
+view, oblique or orthographic, an
 interactive update method that keeps edits local, and an evaluation protocol
 for real sketches that have no CAD ground truth.
 \end{abstract}
@@ -95,12 +96,16 @@ interactive version that updates the drawing after each edit
 interactive one, and it is useful on its own for sketches drawn on paper.
 
 The sketches we target are those engineers draw of mechanical parts: 3D parts
-seen from an oblique, three-quarter view, as in the CADSketchNet
-dataset~\citep{manda2021cadsketchnet}. In such a view circles appear as
+seen in a parallel view, most often an oblique, three-quarter view, as in the
+CADSketchNet dataset~\citep{manda2021cadsketchnet}, but also the front, top
+and side views of technical drawing. In an oblique view circles appear as
 ellipses, and many relations that hold on the part, such as perpendicularity,
-do not hold in the drawing. Existing CAD-sketch methods assume flat profiles
-(Section~\ref{sec:related}), so the choice of primitives and constraints is
-itself part of the problem.
+do not hold in the drawing; in an orthographic view they hold again for the
+faces seen straight on. Existing CAD-sketch methods assume flat profiles
+(Section~\ref{sec:related}), so the choice of primitives and constraints for
+each kind of view is itself part of the problem. We do not address strong
+perspective, where parallel lines converge, or multi-view drawing sheets,
+where views must be matched to each other.
 
 \section{Related work}
 \label{sec:related}
@@ -219,7 +224,7 @@ with a clean counterpart. OrthoCAD-322K~\citep{mahajan2025orthocad} pairs
 \subsection{Gap}
 CAD-sketch inference methods are trained and tested on flat profiles, mostly
 with synthetic noise, and work one shot; real sketches of mechanical parts are
-oblique views of 3D objects, and are drawn and revised incrementally.
+views of 3D objects, mostly oblique, and are drawn and revised incrementally.
 Interactive beautification systems update a drawing stroke by stroke but are
 rule-based, work on flat drawings, and do not revise earlier geometry.
 Interactive diffusion systems edit locally but produce images without
@@ -234,9 +239,10 @@ to date as the sketch is edited.
         strokes of real mechanical sketches, how much does fine-tuning on
         synthetic pairs improve it, and which remaining errors matter for
         cadification?
-  \item How should vectorized strokes of an oblique view be converted into CAD
-        primitives and constraints, and does working from vector strokes
-        improve on methods that start from the raster image?
+  \item How should vectorized strokes of a parallel view, oblique or
+        orthographic, be converted into CAD primitives and constraints, and
+        does working from vector strokes improve on methods that start from
+        the raster image?
   \item How can the CAD drawing be updated after each added or erased stroke so
         that the change stays local, accepted geometry is preserved, and the
         constraints carry the consequences of the edit?
@@ -336,18 +342,27 @@ cadification must tolerate.
 \label{sec:oneshot}
 Cadification takes vectorized strokes and outputs primitives and constraints.
 
-\paragraph{Primitives and constraints for oblique views.}
+\paragraph{Primitives and constraints for parallel views.}
 Our drawings are parallel projections of 3D parts, so the primitive set must
-include ellipses and elliptical arcs, the images of circles. The constraint set
-must contain only relations that survive the projection: coincidence,
-parallelism, tangency, concentricity, collinearity, midpoints and equal ratios
-along a line. Perpendicularity, equal length of non-parallel edges, and
-horizontal or vertical alignment do not survive, and constraints such as these,
-which dominate the flat-profile datasets, cannot be used as they are. Circles
-in parallel planes project to ellipses with the same shape and orientation,
-which gives an additional, projection-specific relation. We will define this
+include ellipses and elliptical arcs, the images of circles in oblique views.
+The constraint vocabulary has two parts. A \emph{core} holds in every parallel
+view, because parallel projection preserves it: coincidence, parallelism,
+tangency, concentricity, collinearity, midpoints, equal ratios along a line,
+and equal length of parallel segments. Circles in parallel planes project to
+ellipses with the same shape and orientation, which gives an additional,
+projection-specific relation. \emph{View-dependent} constraints hold only
+where a face is seen straight on: perpendicularity, horizontal and vertical
+alignment, equal lengths in different directions, and true circles. In an
+orthographic view they hold for every face parallel to the drawing plane,
+which is the flat-profile setting of existing datasets; in an isometric view,
+equal lengths hold along the three axis directions; in a general oblique view
+they do not hold at all. Cadification therefore has to decide which
+view-dependent constraints apply, either by recognizing the type of view or by
+deciding, per region, whether a face is seen straight on. We will define this
 vocabulary formally and label it automatically on the synthetic drawings,
-where the exact geometry is known.
+where the exact geometry and view are known, and train on oblique and
+orthographic views together. Mild perspective, which real sketches often have,
+is handled by tolerances rather than modelled.
 
 \paragraph{Approaches.} We will compare three, from simplest to most learned
 (RQ2):
@@ -360,7 +375,7 @@ where the exact geometry is known.
   \item \textbf{Image-based baselines.} Apply image-to-CAD-sketch models to the
         raster sketch, skipping vectorization: Vitruvion, which has released
         code, and a reimplementation of DAVINCI's joint primitive and
-        constraint prediction, both retrained on our synthetic oblique views.
+        constraint prediction, both retrained on our synthetic drawings.
         This shows whether vectorization helps.
   \item \textbf{Learned stroke-to-CAD model.} A model that takes the vectorized
         strokes and predicts primitives and constraints. Vectorization returns
@@ -420,6 +435,8 @@ For the interactive system we will additionally measure, on simulated sessions,
 \emph{locality} (the fraction of primitives changed outside the region an edit
 should affect), \emph{preservation} (whether accepted primitives stay
 unchanged), the accuracy of the drawing after each step, and the update time.
+Most CADSketchNet sketches are oblique views; if its front, top and side
+views are too few, we will collect a small set of real orthographic sketches.
 To check that these measures agree with human judgement, we will annotate a
 small subset of real sketches by hand, and run a small user study in which
 participants draw and edit parts with the interactive system.
@@ -427,8 +444,9 @@ participants draw and edit parts with the interactive system.
 \section{Expected contributions}
 \begin{itemize}[noitemsep]
   \item A pipeline that converts hand-drawn sketches of mechanical parts in
-        oblique views into constrained 2D CAD drawings, with a primitive and
-        constraint vocabulary suited to such views.
+        oblique and orthographic views into constrained 2D CAD drawings, with
+        a constraint vocabulary of view-independent and view-dependent
+        relations.
   \item An interactive, accumulative update method that keeps edits local and
         uses constraints to propagate their consequences.
   \item A synthetic data generator that produces labelled drawings, rough

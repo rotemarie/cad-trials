@@ -9,7 +9,8 @@ these pages.
 ## The project in one paragraph
 
 **Freehand sketch of a mechanical part → editable 2D CAD drawing, interactively.** The input is a
-hand-drawn sketch, usually a 3/4 view of a 3D part (real examples: CADSketchNet). The output is a set
+hand-drawn sketch of a 3D part in any parallel view — usually 3/4 (real examples: CADSketchNet), also
+front/top/side. Not strong perspective or multi-view sheets. The output is a set
 of exact **primitives** (lines, arcs, circles, ellipses) plus the **constraints** between them
 (these meet, these are parallel, this is tangent to that), so the drawing can be edited without losing
 its intent. **Direction C (chosen 2026-12-21):** build the one-shot pipeline first, then make it
@@ -44,7 +45,9 @@ A 3D branch (sketch → 3D CAD model) may be added later. Earlier 3D attempts ar
 - **RQ1.** How well does deep vectorization recover the intended strokes of real mechanical
   sketches, how much does fine-tuning on synthetic pairs help, and which remaining errors matter for
   cadification?
-- **RQ2.** How should vectorized strokes of an oblique view become CAD primitives and constraints?
+- **RQ2.** How should vectorized strokes of a parallel view (oblique or orthographic) become CAD
+  primitives and constraints? Core constraints hold in every view; view-dependent ones (perpendicular,
+  horizontal/vertical, equal length) only for faces seen straight on.
   Compared: geometric fitting, image-based baselines (Vitruvion; a DAVINCI reimplementation), a
   learned stroke-to-CAD model.
 - **RQ3.** How can the CAD drawing be updated after each added or erased stroke so the change stays
@@ -62,7 +65,7 @@ The step-by-step plan is [work-plan.md](work-plan.md).
 | Vectorizer (Deep Sketch Vectorization) | Running on the cluster. Baseline measured on 84 real sketches; 768 px chosen. Fine-tuning not run yet. | [pieces/vectorizer.md](pieces/vectorizer.md) |
 | Synthetic rough-sketch generator (`make_rough.py`) | 9 styles incl. Lee et al. 2019 (style 08) and hand-drawn geometry (`--sketch-geometry`). Training set generated (2026-12-18): 19,750 drawings. | [pieces/vectorizer.md](pieces/vectorizer.md#fine-tuning-data-the-synthetic-rough-sketch-generator) |
 | Drawing exporter (3D CAD → labelled 2D drawings) | Built. Pilot done: 11,232 parts × 5 views from ABC + DeepCAD. | [pieces/drawing-exporter.md](pieces/drawing-exporter.md) |
-| One-shot cadification | Not started. Next: primitive/constraint vocabulary for oblique views, then the fitting baseline (work plan phases 2–3). | [work-plan.md](work-plan.md) |
+| One-shot cadification | Not started. Next: primitive/constraint vocabulary for parallel views (core + view-dependent), then the fitting baseline (work plan phases 2–3). | [work-plan.md](work-plan.md) |
 | Interactive cadification | Not started (phases 7–9). Before/after edit diff (kept / new / erased primitives) works on the proposal figure's hand-modelled part; DeepCAD recipes are the planned source of edits. | [work-plan.md](work-plan.md) |
 | Evaluation protocol | Planned in the proposal; nothing built (phase 4). | [work-plan.md](work-plan.md) |
 
