@@ -1,5 +1,6 @@
-"""The proposal's main figure: freehand sketch → vectorized strokes → editable 2D CAD drawing,
-with a strip showing how synthetic training pairs are made.
+"""The proposal's main figure: freehand sketch → vectorized strokes → editable 2D CAD drawing, a row
+showing an interactive edit (strokes erased and added → the drawing updates locally), and a strip
+showing how synthetic training pairs are made.
 
     .venv/bin/python proposal/figures/make_main_figure.py      # writes main_figure.pdf here
 
@@ -22,6 +23,7 @@ SRC = HERE / "src"
 INK = "#1b1b1b"
 MUTED = "#6b6b6b"
 ACCENT = "#1f5fa8"  # stage 2 (this thesis)
+ERASE = "#c0392b"
 TYPE_COLOR = {"line": INK, "arc": "#1f5fa8", "circle": "#1f5fa8",
               "ellipse": "#c8611e", "ellipse_arc": "#c8611e", "bspline": "#7a3e9d"}
 TYPE_LABEL = {"line": "line", "arc": "circular arc", "ellipse": "ellipse / elliptical arc"}
@@ -38,13 +40,13 @@ def _unit(v):
     return v / (np.linalg.norm(v) + 1e-12)
 
 
-def draw_edges(ax, edges, lw=0.9, by_type=True):
+def draw_edges(ax, edges, lw=0.9, by_type=True, color=None, ls="-"):
     for e in edges:
         p = np.asarray(e["points"]) if "points" in e else None
         if p is None:
             continue
-        ax.plot(p[:, 0], p[:, 1], color=TYPE_COLOR.get(e["type"], INK) if by_type else INK,
-                lw=lw, solid_capstyle="round")
+        c = color or (TYPE_COLOR.get(e["type"], INK) if by_type else INK)
+        ax.plot(p[:, 0], p[:, 1], color=c, lw=lw, ls=ls, solid_capstyle="round")
 
 
 def draw_constraints(ax, edges, cons, scale):
@@ -104,10 +106,10 @@ def show_drawing(ax, edges, pad=0.04):
     return span
 
 
-def arrow(fig, x0, x1, y, text, color=MUTED, weight="normal"):
+def arrow(fig, x0, x1, y, text, color=MUTED, weight="normal", dy=0.03):
     fig.patches.append(FancyArrowPatch((x0, y), (x1, y), transform=fig.transFigure,
                                        arrowstyle="-|>", mutation_scale=9, lw=1.0, color=color))
-    fig.text((x0 + x1) / 2, y - 0.03, text, ha="center", va="top", fontsize=7.2, color=color,
+    fig.text((x0 + x1) / 2, y - dy, text, ha="center", va="top", fontsize=7.2, color=color,
              fontweight=weight, linespacing=1.15)
 
 
@@ -118,13 +120,16 @@ def build(out_pdf: Path) -> Path:
     for e in clean["edges"]:  # the exporter's JSON holds parameters; sample them for drawing
         e["points"] = _sample(e)
 
-    W, H = 6.5, 3.3
+    edited = json.loads((SRC / "edited_drawing.json").read_text())
+
+    W, H = 6.5, 5.45
+    k = 3.3 / H  # vertical offsets below were tuned for a 3.3 in tall figure; keep them in inches
     fig = plt.figure(figsize=(W, H))
     # top row: three equal panels with room for arrows between them; height follows the sketch's
     # aspect (416 x 324 px) so the images fill their boxes
     pw = 0.265
     ph = pw * W * (324 / 416) / H
-    top_y = 0.43
+    top_y = 3.85 / H
     xs = [0.005, 0.3675, 0.73]
     labels = ["(a) Freehand sketch", "(b) Vectorized strokes", "(c) Editable 2D CAD drawing"]
     axes = [fig.add_axes([x, top_y, pw, ph]) for x in xs]
@@ -139,22 +144,59 @@ def build(out_pdf: Path) -> Path:
     for s in axes[2].spines.values():
         s.set_color(ACCENT); s.set_linewidth(0.8)
 
-    ay = top_y + ph / 2 + 0.04
-    arrow(fig, xs[0] + pw + 0.008, xs[1] - 0.008, ay, "vectorization\n(existing)")
-    arrow(fig, xs[1] + pw + 0.008, xs[2] - 0.008, ay, "cadification\n(this thesis)", ACCENT, "bold")
+    ay = top_y + ph / 2 + 0.04 * k
+    arrow(fig, xs[0] + pw + 0.008, xs[1] - 0.008, ay, "vectorization\n(existing)", dy=0.03 * k)
+    arrow(fig, xs[1] + pw + 0.008, xs[2] - 0.008, ay, "cadification\n(this thesis)", ACCENT, "bold", dy=0.03 * k)
 
     # captions under the top panels
-    fig.text(xs[0], top_y - 0.02, "real hand-drawn sketch (CADSketchNet)", fontsize=6.6, color=MUTED, va="top")
-    fig.text(xs[1], top_y - 0.02, "clean curves; no primitives,\nconstraints or connectivity",
+    fig.text(xs[0], top_y - 0.02 * k, "real hand-drawn sketch (CADSketchNet)", fontsize=6.6, color=MUTED, va="top")
+    fig.text(xs[1], top_y - 0.02 * k, "clean curves; no primitives,\nconstraints or connectivity",
              fontsize=6.6, color=MUTED, va="top")
-    _legend(fig, xs[2], top_y - 0.02, {e["type"].replace("ellipse_arc", "ellipse").replace("circle", "arc")
-                                        for e in target["edges"]})
+    _legend(fig, xs[2], top_y - 0.02 * k, {e["type"].replace("ellipse_arc", "ellipse").replace("circle", "arc")
+                                            for e in target["edges"]}, k)
+
+    # interaction row: the drawing in (c) is edited by strokes and updated locally
+    mid_y = 1.45 / H
+    rule_y = 3.25 / H
+    fig.add_artist(plt.Line2D([0.005, 0.995], [rule_y, rule_y], transform=fig.transFigure, color="#cccccc", lw=0.6))
+    fig.text(0.005, rule_y - 0.02 * k, "Interactive editing:", fontsize=7.6, va="center", fontweight="bold")
+    fig.text(0.005, mid_y + ph / 2, "The user keeps sketching on\nthe drawing. Here they erase\nthe raised "
+             "ring and draw a\nsmall hole. Only the affected\nprimitives change: the ring\ngoes, the bore "
+             "edge moves\nback to the housing face\n(still concentric), the hole\nis added. Everything else\n"
+             "and its constraints stay.", fontsize=6.6, color=MUTED, va="center", linespacing=1.3)
+    d_ax = fig.add_axes([xs[1], mid_y, pw, ph])
+    e_ax = fig.add_axes([xs[2], mid_y, pw, ph])
+    for ax in (d_ax, e_ax):
+        show_drawing(ax, target["edges"])
+    kept = [e for e in target["edges"] if not any(e["points"] == f["points"] for f in edited["erased"])]
+    draw_edges(d_ax, kept, lw=0.7, color="#9a9a9a")
+    draw_edges(d_ax, edited["erased"], lw=1.1, color=ERASE, ls=(0, (2.2, 1.6)))
+    for e in edited["edges"]:
+        if e["status"] == "new" and e["kind"] == "sharp" and _is_user_stroke(e, edited):
+            d_ax.plot(*_rough(np.asarray(e["points"])).T, color=ACCENT, lw=1.1, solid_capstyle="round")
+    draw_edges(e_ax, [e for e in edited["edges"] if e["status"] == "kept"], lw=0.7, color="#9a9a9a")
+    new = [e for e in edited["edges"] if e["status"] == "new"]
+    draw_edges(e_ax, new, lw=1.2, color=ACCENT)
+    new_ids = {i for i, e in enumerate(edited["edges"]) if e["status"] == "new"}
+    for c in edited["constraints"]["concentric"]:
+        if new_ids & set(c["edges"]):
+            x, y = c["center"]
+            e_ax.plot(x, y, marker="o", ms=6, mfc="none", mec=INK, mew=0.7)
+            e_ax.plot(x, y, marker=".", ms=3, color=INK)
+    d_ax.set_title("(d) Edit: erase and add strokes", fontsize=8.5, pad=3, loc="left")
+    e_ax.set_title("(e) Updated drawing", fontsize=8.5, pad=3, loc="left", color=ACCENT)
+    for s in e_ax.spines.values():
+        s.set_color(ACCENT); s.set_linewidth(0.8)
+    arrow(fig, xs[1] + pw + 0.008, xs[2] - 0.008, mid_y + ph / 2 + 0.04 * k, "local update\n(this thesis)",
+          ACCENT, "bold", dy=0.03 * k)
+    _key(fig, xs[1], mid_y - 0.02 * k, [("erased", ERASE, (0, (2.2, 1.6))), ("user stroke", ACCENT, "-")])
+    _key(fig, xs[2], mid_y - 0.02 * k, [("unchanged", "#9a9a9a", "-"), ("new or updated", ACCENT, "-")])
 
     # training strip
-    sy, sh = 0.0, 0.24
-    fig.add_artist(plt.Line2D([0.005, 0.995], [sy + sh + 0.045, sy + sh + 0.045], transform=fig.transFigure,
+    sy, sh = 0.0, 0.24 * k
+    fig.add_artist(plt.Line2D([0.005, 0.995], [sy + sh + 0.045 * k, sy + sh + 0.045 * k], transform=fig.transFigure,
                               color="#cccccc", lw=0.6))
-    fig.text(0.005, sy + sh + 0.025, "Training pairs, made from 3D CAD parts (ABC, DeepCAD):",
+    fig.text(0.005, sy + sh + 0.025 * k, "Training pairs, made from 3D CAD parts (ABC, DeepCAD):",
              fontsize=7.6, va="center", fontweight="bold")
     bx = [0.245, 0.485, 0.725]
     bw = 0.19
@@ -167,15 +209,40 @@ def build(out_pdf: Path) -> Path:
              "vectorization) plus the exact\nprimitives (to train cadification).", fontsize=6.6, color=MUTED,
              va="center", linespacing=1.3)
     my = sy + sh / 2
-    arrow(fig, bx[0] + bw + 0.005, bx[1] - 0.005, my + 0.035, "projection")
-    arrow(fig, bx[1] + bw + 0.005, bx[2] - 0.005, my + 0.035, "roughening")
+    arrow(fig, bx[0] + bw + 0.005, bx[1] - 0.005, my + 0.035 * k, "projection", dy=0.03 * k)
+    arrow(fig, bx[1] + bw + 0.005, bx[2] - 0.005, my + 0.035 * k, "roughening", dy=0.03 * k)
 
     fig.savefig(out_pdf, bbox_inches="tight", pad_inches=0.02)
     plt.close(fig)
     return out_pdf
 
 
-def _legend(fig, x, y, present):
+def _key(fig, x, y, items):
+    xx = x
+    for name, col, ls in items:
+        fig.add_artist(plt.Line2D([xx, xx + 0.022], [y - 0.008, y - 0.008], transform=fig.transFigure,
+                                  color=col, lw=1.1, ls=ls))
+        fig.text(xx + 0.026, y, name, fontsize=6.6, va="top", color=MUTED)
+        xx += 0.026 + 0.0105 * len(name) + 0.02
+
+
+def _is_user_stroke(e, edited):
+    """The hole is the edge the user drew; the moved bore edge is a consequence the system infers."""
+    return e["params"]["radii"][0] < 0.05 if "radii" in e["params"] else False
+
+
+def _rough(p, seed=3):
+    """A hand-drawn-looking copy of a closed curve: low-frequency wobble and a small overshoot."""
+    rng = np.random.default_rng(seed)
+    t = np.linspace(0, 1, len(p))
+    span = np.ptp(p, axis=0).max()
+    wob = sum(rng.normal(0, 0.05) * np.sin(2 * np.pi * (f * t + rng.random())) for f in (1, 2, 3))
+    c = p.mean(0)
+    q = c + (p - c) * (1 + wob)[:, None]
+    return np.vstack([q, q[: len(q) // 6] * 1.0 + (q[: len(q) // 6] - c) * 0.12])
+
+
+def _legend(fig, x, y, present, k=1.0):
     items = [(n, TYPE_COLOR[n]) for n in ("line", "arc", "ellipse") if n in present]
     t = fig.text(x, y, "", fontsize=6.6, va="top")
     parts = []
@@ -183,11 +250,11 @@ def _legend(fig, x, y, present):
         parts.append((name, col))
     xx = x
     for name, col in parts:
-        fig.add_artist(plt.Line2D([xx, xx + 0.018], [y - 0.012, y - 0.012], transform=fig.transFigure,
+        fig.add_artist(plt.Line2D([xx, xx + 0.018], [y - 0.012 * k, y - 0.012 * k], transform=fig.transFigure,
                                   color=col, lw=1.2))
         fig.text(xx + 0.022, y, name, fontsize=6.6, va="top", color=MUTED)
         xx += 0.022 + 0.012 * len(name) + 0.012
-    fig.text(x, y - 0.045, "constraints:  ticks = parallel,  $\\odot$ = concentric,\n"
+    fig.text(x, y - 0.045 * k, "constraints:  ticks = parallel,  $\\odot$ = concentric,\n"
              "$\\triangle$ = tangent,  $\\bullet$ = coincident", fontsize=6.6, va="top", color=MUTED,
              linespacing=1.25)
     del t

@@ -38,9 +38,10 @@ from cad_trials.drawings.views import _view, views_for  # noqa: E402
 from cad_trials.drawings.writers import sample_edge  # noqa: E402
 
 
-def pillow_block():
+def pillow_block(ring=True, hole=False):
     """Pillow block in the proportions of the CADSketchNet sketch: base with counterbored slots,
-    arched housing, bore, and a raised ring around the bore on the front face."""
+    arched housing, bore, and a raised ring around the bore on the front face. ring=False, hole=True
+    is the edited part of the figure's interaction row: ring erased, a small hole added on the front."""
     base = cq.Workplane("XY").box(2.0, 0.7, 0.15, centered=(True, True, False))
     for sx in (-1, 1):
         base = (base.faces(">Z").workplane(centerOption="CenterOfBoundBox").center(sx * 0.75, 0)
@@ -50,7 +51,10 @@ def pillow_block():
     housing = (cq.Workplane("XZ").moveTo(-0.45, 0).lineTo(0.45, 0).lineTo(0.45, 0.75)
                .threePointArc((0, 1.2), (-0.45, 0.75)).close().extrude(0.275, both=True))
     body = base.union(housing)
-    body = body.union(cq.Workplane("XZ", origin=(0, -0.275, 0.75)).circle(0.36).extrude(0.05))
+    if ring:
+        body = body.union(cq.Workplane("XZ", origin=(0, -0.275, 0.75)).circle(0.36).extrude(0.05))
+    if hole:  # blind hole into the housing's front face, upper left of the bore
+        body = body.cut(cq.Workplane("XZ", origin=(-0.3, -0.275, 0.42)).circle(0.07).extrude(-0.15))
     body = body.cut(cq.Workplane("XZ", origin=(0, 0.6, 0.75)).circle(0.22).extrude(1.2))
     return body.val().wrapped
 
@@ -115,20 +119,46 @@ def constraints(edges, juncs, extent):
     return out
 
 
-def target_drawing():
-    shape = normalize(pillow_block())
+def drawing_doc(shape):
     edges = cleanup(project(shape, camera(*CAMERA)))
     juncs = junctions(edges)
     pts = np.vstack([e.points for e in edges])
     extent = float(np.ptp(pts, axis=0).max())
-    doc = {"camera": {"azimuth_deg": CAMERA[0], "elevation_deg": CAMERA[1]},
-           "edges": [{"type": e.type, "kind": e.kind, "params": e.params,
-                      "points": sample_edge(e.type, e.params, 120).tolist()} for e in edges],
-           "constraints": constraints(edges, juncs, extent)}
+    return {"camera": {"azimuth_deg": CAMERA[0], "elevation_deg": CAMERA[1]},
+            "edges": [{"type": e.type, "kind": e.kind, "params": e.params,
+                       "points": sample_edge(e.type, e.params, 120).tolist()} for e in edges],
+            "constraints": constraints(edges, juncs, extent)}
+
+
+def _same(a, b, tol=2e-3):
+    """Two sampled edges trace the same curve (symmetric Hausdorff distance under tol)."""
+    a, b = np.asarray(a), np.asarray(b)
+    d = np.linalg.norm(a[:, None] - b[None], axis=2)
+    return max(d.min(1).max(), d.min(0).max()) < tol
+
+
+def edited_drawing(before):
+    """The interaction example: panel (c)'s part with the ring erased and a hole added, seen from the
+    same camera. Neither change alters the bounding box, so both parts share one normalization frame.
+    Each edge is marked kept (same curve in both drawings), new (only after) or erased (only before)."""
+    after = drawing_doc(normalize(pillow_block(ring=False, hole=True)))
+    for e in after["edges"]:
+        e["status"] = "kept" if any(_same(e["points"], f["points"]) for f in before["edges"]) else "new"
+    after["erased"] = [f for f in before["edges"]
+                       if not any(_same(f["points"], e["points"]) for e in after["edges"])]
+    (SRC / "edited_drawing.json").write_text(json.dumps(after))
+    n = sum(e["status"] == "new" for e in after["edges"])
+    print(f"edited: {len(after['edges'])} edges ({n} new), {len(after['erased'])} erased")
+
+
+def target_drawing():
+    doc = drawing_doc(normalize(pillow_block()))
+    edges = doc["edges"]
     (SRC / "target_drawing.json").write_text(json.dumps(doc))
     c = doc["constraints"]
     print(f"target: {len(edges)} edges; parallel groups {[len(g) for g in c['parallel']]}, "
           f"concentric {len(c['concentric'])}, tangent {len(c['tangent'])}, coincident {len(c['coincident'])}")
+    return doc
 
 
 def render_part(shape, view, path, size=900):
@@ -186,5 +216,5 @@ def training_strip():
 
 if __name__ == "__main__":
     SRC.mkdir(exist_ok=True)
-    target_drawing()
+    edited_drawing(target_drawing())
     training_strip()

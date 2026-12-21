@@ -8,27 +8,32 @@ these pages.
 
 ## The project in one paragraph
 
-**Freehand sketch of a mechanical part → editable 2D CAD drawing.** The input is a raster image of a
+**Freehand sketch of a mechanical part → editable 2D CAD drawing, interactively.** The input is a
 hand-drawn sketch, usually a 3/4 view of a 3D part (real examples: CADSketchNet). The output is a set
 of exact **primitives** (lines, arcs, circles, ellipses) plus the **constraints** between them
 (these meet, these are parallel, this is tangent to that), so the drawing can be edited without losing
-its intent. Rotem Arie, advisor Andrei Sharf, Mechanical Engineering, Ben-Gurion University. The
+its intent. **Direction C (chosen 2026-12-21):** build the one-shot pipeline first, then make it
+interactive and accumulative — the user keeps adding and erasing strokes, and the CAD drawing is
+updated locally after each edit, with constraints carrying the consequences. Rotem Arie, advisor Andrei Sharf, Mechanical Engineering, Ben-Gurion University. The
 formal statement is [`proposal/proposal.tex`](../proposal/proposal.tex).
 
 ```
 raster sketch ──► 1. VECTORIZATION ──► clean vector strokes ──► 2. CADIFICATION ──► 2D CAD drawing
-                  existing method,                              the thesis's own
-                  fine-tuned                                    contribution
-                       ▲                                              ▲
-                       └──────── synthetic training pairs ────────────┘
-                                 (3D CAD parts → exact 2D drawings → roughened)
+                  existing method,                              the thesis's own        │      ▲
+                  fine-tuned                                    contribution       user edit   │
+                       ▲                                              ▲             (add/erase)│
+                       │                                              │                 ▼      │
+                       │                                              │      3. INTERACTIVE UPDATE
+                       └──────── synthetic training pairs ────────────┘         local, constrained
+                                 (3D CAD parts → exact 2D drawings → roughened; edits from recipes)
 ```
 
 ![Proposal Figure 1](assets/proposal_main_figure.png)
-*The proposal's Figure 1 (2026-12-15). (a) A real CADSketchNet sketch of a pillow block. (b) The
-vectorizer's output: clean curves, no primitives, constraints or connectivity. (c) The intended output,
-illustrated (not produced by any method yet): lines and ellipses linked by constraints. Bottom: how
-training pairs are made from 3D parts (projection → roughening). Source:
+*The proposal's Figure 1 (updated 2026-12-21). (a) A real CADSketchNet sketch of a pillow block. (b)
+The vectorizer's output: clean curves, no primitives, constraints or connectivity. (c) The intended
+one-shot output, illustrated (not produced by any method yet): lines and ellipses linked by
+constraints. (d)–(e) An interactive edit: erase the raised ring and sketch a hole; only the affected
+primitives change. Bottom: how training pairs are made from 3D parts (projection → roughening). Source:
 [`proposal/figures/make_main_figure.py`](../proposal/figures/make_main_figure.py).*
 
 A 3D branch (sketch → 3D CAD model) may be added later. Earlier 3D attempts are archived in
@@ -39,20 +44,27 @@ A 3D branch (sketch → 3D CAD model) may be added later. Earlier 3D attempts ar
 - **RQ1.** How well does deep vectorization recover the intended strokes of real mechanical
   sketches, how much does fine-tuning on synthetic pairs help, and which remaining errors matter for
   cadification?
-- **RQ2.** How should vectorized strokes become CAD primitives and constraints? Compared: geometric
-  fitting, image-based baselines (PICASSO, DAVINCI), a learned stroke-to-CAD model.
-- **RQ3.** How do we evaluate on real sketches that have no ground truth? Planned: fidelity to the
-  drawn strokes, validity, simplicity, plus a small hand-annotated subset.
+- **RQ2.** How should vectorized strokes of an oblique view become CAD primitives and constraints?
+  Compared: geometric fitting, image-based baselines (Vitruvion; a DAVINCI reimplementation), a
+  learned stroke-to-CAD model.
+- **RQ3.** How can the CAD drawing be updated after each added or erased stroke so the change stays
+  local, accepted geometry is kept, and constraints carry the edit's consequences?
+- **RQ4.** How do we evaluate on real sketches that have no ground truth? Fidelity to the drawn
+  strokes, validity, simplicity, a hand-annotated subset; for the interactive part also locality,
+  preservation, per-step accuracy and a small user study.
+
+The step-by-step plan is [work-plan.md](work-plan.md).
 
 ## Status board
 
-| Piece | Status (2026-12-19) | Page |
+| Piece | Status (2026-12-21) | Page |
 |---|---|---|
 | Vectorizer (Deep Sketch Vectorization) | Running on the cluster. Baseline measured on 84 real sketches; 768 px chosen. Fine-tuning not run yet. | [pieces/vectorizer.md](pieces/vectorizer.md) |
 | Synthetic rough-sketch generator (`make_rough.py`) | 9 styles incl. Lee et al. 2019 (style 08) and hand-drawn geometry (`--sketch-geometry`). Training set generated (2026-12-18): 19,750 drawings. | [pieces/vectorizer.md](pieces/vectorizer.md#fine-tuning-data-the-synthetic-rough-sketch-generator) |
 | Drawing exporter (3D CAD → labelled 2D drawings) | Built. Pilot done: 11,232 parts × 5 views from ABC + DeepCAD. | [pieces/drawing-exporter.md](pieces/drawing-exporter.md) |
-| Cadification | Not started. Design is the main open question. | — |
-| Evaluation protocol | Planned in the proposal; nothing built. | — |
+| One-shot cadification | Not started. Next: primitive/constraint vocabulary for oblique views, then the fitting baseline (work plan phases 2–3). | [work-plan.md](work-plan.md) |
+| Interactive cadification | Not started (phases 7–9). Before/after edit diff (kept / new / erased primitives) works on the proposal figure's hand-modelled part; DeepCAD recipes are the planned source of edits. | [work-plan.md](work-plan.md) |
+| Evaluation protocol | Planned in the proposal; nothing built (phase 4). | [work-plan.md](work-plan.md) |
 
 ## Pages
 
@@ -62,20 +74,21 @@ A 3D branch (sketch → 3D CAD model) may be added later. Earlier 3D attempts ar
 | [pieces/vectorizer.md](pieces/vectorizer.md) | The vectorization paper explained, our setup, the failure catalogue and its results, the fine-tuning plan and its data generator |
 | [pieces/drawing-exporter.md](pieces/drawing-exporter.md) | How 3D parts become exact, labelled 2D drawings, what the labels are, and pilot results |
 | [literature.md](literature.md) | Every paper we cite, explained plainly, and the role each plays for us |
+| [work-plan.md](work-plan.md) | **The plan:** phases, steps, information to collect, risks |
+| [deep-dives/](deep-dives/README.md) | **Learning the field:** concepts primer and detailed notes on the closest papers, in reading order |
 | [proposals/three-directions.md](proposals/three-directions.md) | Andrei's interactive-diffusion draft vs. our sketch → 2D CAD vs. a combination; closest prior work (2026-12-21) |
 | [file-types.md](file-types.md) | What each file format actually contains (PNG, SVG, STEP, STL, our JSON, …) and the 2D/3D representation vocabulary |
 
-## Open questions (sent to Andrei, December 2026)
+## Open questions for Andrei (2026-12-21)
 
-From [`related_work/advisor_update_2026-12.md`](../related_work/advisor_update_2026-12.md):
+1. Confirm direction C (one-shot first, then interactive). See
+   [three directions](proposals/three-directions.md).
+2. Target venue and timeline; does the thesis need the user study, or only a paper?
+3. Is one timeboxed vectorizer fine-tuning round still worth it? (Data is ready: 19,750 drawings.)
+4. Image-based baselines: Vitruvion only (has code), or also reimplement DAVINCI?
+5. Is the evaluation plan for real sketches convincing?
 
-1. Is fine-tuning the vectorizer worth the GPU time, or use it as released at 768 px and move to
-   cadification? Proposed: one timeboxed round.
-2. Is CAD-VGDrawing enough as the clean source, or should complex ABC parts be used? *(Since then: the
-   drawing exporter produces ABC drawings, so both are available.)*
-3. Where should cadification start? Proposed: a geometric fitting baseline, beginning by rebuilding
-   which strokes meet.
-4. Is the evaluation plan for real sketches convincing?
+Earlier questions (December update): [`related_work/advisor_update_2026-12.md`](../related_work/advisor_update_2026-12.md).
 
 ## Where things live in the repo
 

@@ -1,0 +1,215 @@
+# Work plan
+
+*Last updated: 2026-12-21. Direction C, chosen 2026-12-21: interactive accumulative cadification,
+with the one-shot pipeline (B) built first. Formal statement: [`proposal/proposal.tex`](../proposal/proposal.tex).*
+
+Phases run roughly in order; each lists its goal, the steps, what it produces, what information we
+still need, and when it counts as done. Sizes are rough guesses for planning, not commitments.
+Tick items here as they're done, and record results on the matching encyclopedia page.
+
+```
+0 Setup ─► 1 Vectorizer decision ─► 2 Data & vocabulary ─► 3 Fitting baseline ─► 4 Evaluation protocol
+                                              │                   │                      │
+                                              ▼                   ▼                      ▼
+                                   7 Edit simulator ──► 8 Interactive update ◄── 6 Learned model ◄── 5 Image baselines
+                                                                  │
+                                                                  ▼
+                                                        9 Prototype + user study ─► 10 Writing
+```
+
+The first end-to-end result is phase 3: real sketch → vectorized strokes → fitted CAD drawing.
+Everything after it improves on that result or makes it interactive.
+
+---
+
+## Phase 0. Setup and alignment (days)
+
+- [ ] Share [Three directions for the thesis](https://claude.ai/artifact/RaE5aN68BUHfFTXTfPBKhT) with
+      Andrei and confirm direction C.
+- [ ] Send him the updated proposal (`proposal/proposal.pdf`).
+- [ ] Merge the `docs/encyclopedia-and-archive` branch into `main` and push.
+- [ ] Ask Andrei: target venue and timeline (thesis deadline, paper deadline), and whether the
+      interactive part needs a user study for the thesis or only for a paper.
+- [ ] Get BGU's official proposal format and deadline; convert the LaTeX title block.
+- [ ] Fix cluster storage: `/groups/asharf_group` was over quota, so outputs live in
+      `/home/ariero/cad-trials`. Ask for quota or a scratch area before generating more data.
+
+**Information to collect:** BGU proposal format and due date · target venue · cluster GPU and storage
+quotas · whether a user study needs ethics approval at BGU.
+
+## Phase 1. Vectorizer: one timeboxed fine-tuning round (1–2 weeks)
+
+Goal: decide whether to use Deep Sketch Vectorization fine-tuned or as released (at 768 px). See
+[pieces/vectorizer.md](pieces/vectorizer.md).
+
+- [x] Baseline catalogue on 84 real CADSketchNet sketches; 768 px chosen.
+- [x] Synthetic rough-sketch generator, two-level (sketched geometry + stroke noise), 9 styles.
+- [x] First training set: 19,750 drawings from 11,232 parts.
+- [ ] Compute the repo's training targets for that set (`junction_detection.py` → `keypt/`,
+      `ndc_tools.py` → `gt/*.npz`).
+- [ ] Fine-tune the end-to-end stage (S3) from the released weights at 768 px. Timebox: one run.
+- [ ] Re-run the catalogue on the same 84 sketches; compare unclosed junctions and the close-line /
+      concentric-circle overlays with the baseline.
+- [ ] Decide: keep fine-tuned weights only if junction gaps drop clearly without new failures.
+
+**Produces:** a vectorizer to build on, and RQ1's result. **Information to collect:** GPU hours per
+epoch on the cluster's GPUs; whether to include orthographic views in training (CADSketchNet is
+almost all oblique). **Done when:** the decision is recorded on the vectorizer page.
+
+## Phase 2. Cadification data and vocabulary (2–3 weeks)
+
+Goal: training and test data for cadification, in a representation that fits oblique views.
+
+- [ ] **Define the primitive set:** line, circular arc, circle, ellipse, elliptical arc; B-spline as a
+      fallback. Write it down with parameterizations (one page in the encyclopedia).
+- [ ] **Define the constraint vocabulary.** Only relations preserved by parallel projection:
+      coincident (endpoint–endpoint, endpoint-on-curve), parallel, collinear, tangent,
+      concentric, midpoint, equal length *of parallel segments*, and "same-plane circles" (ellipses
+      with the same shape and orientation). Excluded: perpendicular, horizontal/vertical, equal
+      length of non-parallel edges, angles. See [concepts](deep-dives/concepts.md#what-survives-a-parallel-projection).
+- [ ] **Constraint labeler:** compute these constraints from the exporter's edge JSON with
+      tolerances in normalized units; unit tests on hand-built shapes (box, cylinder, plate with
+      holes). Store as `view_<view>.constraints.json` next to each drawing.
+- [ ] **Link rough sketches back to exact labels:** `make_rough.py`'s index CSV already records the
+      canvas transform and distortion seed; write the loader that returns (rough PNG, vectorized
+      strokes, exact primitives, constraints) for one training sample.
+- [ ] **Run the vectorizer on the synthetic set** (train/val/test splits) so cadification trains on
+      realistic stroke input, not on clean SVG.
+- [ ] **Statistics:** primitives and constraints per drawing, by type and source (ABC vs DeepCAD).
+- [ ] **Choose a constraint solver** that handles ellipses. Candidates: FreeCAD's sketcher solver
+      (planegcs; supports ellipses and elliptical arcs), SolveSpace (python-solvespace; check ellipse
+      support), Onshape's API (what Vitruvion used; network-bound). Try the simplest end to end on
+      one drawing.
+
+**Information to collect:** solver ellipse support and Python usability · licence terms of
+SketchGraphs (if used for pretraining) · how many exported drawings exceed what a model can take
+(edge-count distribution). **Done when:** a training triple loader exists and constraint labels are
+checked by eye on 20 drawings.
+
+## Phase 3. One-shot baseline 1: geometric fitting (3–4 weeks) — first end-to-end result
+
+Goal: real sketch → constrained 2D CAD drawing, with no learning beyond the vectorizer.
+
+- [ ] **Stroke graph:** cluster endpoints and find T-junctions on the vectorizer's output (it
+      returns unconnected strokes; the catalogue's failure 1).
+- [ ] **Segmentation:** split strokes at corners (curvature peaks, as ShipShape does with RDP).
+- [ ] **Primitive fitting:** least-squares line, circle and ellipse fits; choose by fit error with a
+      complexity penalty (e.g. Fréchet distance, as in ShipShape); merge collinear and co-elliptical
+      pieces.
+- [ ] **Rule-based constraint inference:** tests with tolerances for each constraint in the
+      vocabulary, as in interactive beautification (see
+      [deep-dives/interactive-beautification.md](deep-dives/interactive-beautification.md)).
+- [ ] **Solve** with the chosen solver; report unsatisfiable constraint sets.
+- [ ] **Run** on the synthetic test split (ground truth known) and on the 84 real sketches.
+
+**Produces:** the baseline every later method is compared against; the first figure of real results.
+**Done when:** numbers on synthetic test and real sketches exist (phase 4 metrics).
+
+## Phase 4. Evaluation protocol (RQ4) — start alongside phase 3 (2 weeks)
+
+- [ ] **Synthetic metrics:** primitive precision/recall after Hungarian matching with a tolerance;
+      constraint precision/recall (a constraint counts only if its primitives matched, as DAVINCI's
+      CF1); Chamfer distance between drawings.
+- [ ] **Real-sketch metrics:** fidelity (distance from rendered CAD drawing to the drawn ink,
+      both directions), validity (connected drawing, satisfiable constraints), simplicity (primitive
+      count vs. a manual count).
+- [ ] **Annotation protocol:** for 20–30 real sketches, record the intended primitives (count by
+      type) and the obvious constraints; for 5–10, draw the full intended CAD drawing by hand.
+      Decide the tool (Inkscape / a small labeling script).
+- [ ] Check the real-sketch metrics agree with the annotations (rank correlation).
+
+**Done when:** one script evaluates any method on both sets and writes a table.
+
+## Phase 5. One-shot baseline 2: image-based models (2–3 weeks, timeboxed)
+
+Goal: test whether working from vector strokes beats working from the raster image (RQ2).
+
+- [ ] **Vitruvion** (only method with released code: <https://lips.cs.princeton.edu/vitruvion>,
+      <https://github.com/PrincetonLIPS/vitruvion>): set up, run the released model on our raster
+      sketches as-is (expected to fail: no ellipses, flat profiles), then retrain on our synthetic
+      oblique drawings with ellipse added to its primitive set.
+- [ ] **DAVINCI** (no code): decide with Andrei whether a reimplementation is worth it. If yes,
+      reimplement its joint primitive/constraint head on our data; its architecture is fully
+      described (see [deep-dives/davinci-picasso.md](deep-dives/davinci-picasso.md)).
+- [ ] Not planned: PICASSO, PHT-CAD, Wang et al. 2024 (no code; flat profiles). Cite their numbers.
+
+**Information to collect:** Vitruvion repo state and licence; CPTSketchGraphs licence and size.
+
+## Phase 6. One-shot method 3: learned stroke-to-CAD model (6–8 weeks)
+
+Goal: the thesis's own one-shot model.
+
+- [ ] Design: input = vectorized strokes (sampled points per stroke); output = a set of primitives
+      (type + parameters, set prediction with Hungarian matching, as DAVINCI/PICASSO) plus an
+      adjacency list (which primitives meet, as CLR-Wire) plus constraints (pair head over primitive
+      embeddings, as DAVINCI). Train constraint parts on noisy primitives (Vitruvion's lesson).
+- [ ] Optional: pretrain on SketchGraphs flat profiles, fine-tune on our oblique drawings.
+- [ ] Optional: rendering self-supervision on unlabelled real sketches (PICASSO's idea) to narrow
+      the synthetic-to-real gap.
+- [ ] Optional: constraint-preserving augmentation (DAVINCI's CPT) on DeepCAD recipes: perturb a
+      parameter, rebuild, re-project.
+- [ ] Compare with phases 3 and 5.
+
+## Phase 7. Edit simulator for interactive data (3 weeks)
+
+Goal: training and test sessions for the interactive update.
+
+- [ ] **Additive sessions:** reveal a drawing's edges in a plausible order (outline first, then
+      features; Free2CAD's coarse-to-fine finding) as stroke-by-stroke additions.
+- [ ] **Feature edits from DeepCAD recipes:** drop the last k operations of a construction
+      sequence, build and project before/after with the existing `deepcad_step.py` and exporter, and
+      diff the edge lists (kept / added / removed / moved), as done for the proposal's figure.
+- [ ] **Erasures:** the same pairs reversed.
+- [ ] Roughen the strokes of each edit with `make_rough.py` styles.
+
+**Information to collect:** how many DeepCAD recipes have ≥ 2 operations with visible effect.
+
+## Phase 8. Interactive update method (RQ3) (6–8 weeks)
+
+- [ ] State model: strokes (with ids), primitives, constraints, stroke→primitive map, accepted flags.
+- [ ] Locate → re-infer locally (current drawing as context, as Sketch2CAD) → propagate through
+      constraints and the solver; candidate suggestions when ambiguous (Igarashi, ShipShape).
+- [ ] Rule-based version first (phase 3's fitting applied per edit), then the learned model (phase 6)
+      with context.
+- [ ] Metrics on simulated sessions: locality, preservation, accuracy after each step, update time
+      (target: interactive, < ~200 ms per edit).
+
+## Phase 9. Prototype and user study (4–6 weeks)
+
+- [ ] A drawing prototype on a tablet (pen strokes are already vectors).
+- [ ] Small study (5–10 participants, as in Sketch2CAD / Free2CAD / ShipShape): draw and edit 2–3
+      parts; measure time, number of corrections, satisfaction; compare with the one-shot mode.
+
+**Information to collect:** tablet hardware; ethics approval requirement and lead time.
+
+## Phase 10. Writing (continuous)
+
+- [ ] Keep the encyclopedia current after every phase.
+- [ ] Paper draft after phase 6 (one-shot) and after phase 9 (interactive), depending on the venue.
+- [ ] Thesis chapters follow the proposal's structure.
+
+---
+
+## Master list: information to collect
+
+| What | Why | Where / who |
+|---|---|---|
+| BGU proposal format and deadline | Submit the proposal | Department |
+| Target venue and timeline | Scope and order of phases | Andrei |
+| Cluster GPU and storage quotas | Phases 1, 2, 6 | Cluster admins |
+| Constraint solver with ellipse support | Phases 2, 3, 8 | FreeCAD planegcs / SolveSpace docs; try both |
+| Vitruvion code and licence | Phase 5 | github.com/PrincetonLIPS/vitruvion |
+| SketchGraphs / CPTSketchGraphs licences and formats | Optional pretraining | github.com/PrincetonLIPS/SketchGraphs, github.com/cvi2snt/CPTSketchGraphs |
+| CADSketchNet licence terms (CC BY-NC-SA) | Publishing figures of its sketches | Dataset README |
+| Ethics approval for a user study | Phase 9 | BGU ethics committee |
+| ParaCAD's real drawings: what they are | Possible extra test data | modelscope.cn/datasets/yuwenbonnie/ParaCAD-Dataset |
+
+## Risks
+
+| Risk | Mitigation |
+|---|---|
+| Vectorizer fine-tuning doesn't help | Use the released model at 768 px; cadification must tolerate its failures |
+| Constraint inference on oblique views is ambiguous (near-parallel lines in perspective-ish sketches) | Projection-invariant vocabulary; candidates for the user to pick in the interactive mode |
+| Synthetic-to-real gap | Two-level roughening; rendering self-supervision on real sketches; annotated real subset |
+| No solver handles ellipses well | Keep ellipses as fitted primitives with geometric (not solver) constraints; or represent them through the circle in 3D |
+| Scope: interactive part runs late | Phases 3–6 alone answer RQ1, RQ2 and RQ4 and stand as a thesis |

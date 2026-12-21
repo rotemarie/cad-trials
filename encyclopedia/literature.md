@@ -1,6 +1,6 @@
 # Literature
 
-*Last updated: 2026-12-20*
+*Last updated: 2026-12-21*
 
 Every paper the thesis builds on or positions against, explained plainly. Sources: the
 "Literature Review: Sketch-to-CAD" doc (<https://claude.ai/artifact/LG284rkXMShVBMZ5oo2vGF>, 13 papers,
@@ -15,7 +15,9 @@ title is its BibTeX key.
 | **We use it** (stage 1) | [Deep Sketch Vectorization](#12-deep-sketch-vectorization-2024) | The vectorizer we run, measured and plan to fine-tune |
 | **We use its data** | [DeepCAD](#1-deepcad-2021), [Drawing2CAD](#6-drawing2cad-2025) (CAD-VGDrawing), [CADSketchNet](#8-cadsketchnet-2021) | 3D parts and recipes; clean drawings; real test sketches |
 | **Precedent we follow** | [SketchCleanNet](#9-sketchcleannet-2022), [SketchCleanGAN](#10-sketchcleangan-2024), [Lee et al. 2019](#19-lee-et-al-2019) | They had no real pairs either and trained on synthetic rough sketches; Lee et al.'s roughening is our style 08 |
-| **Direct competitors for 2D cadification** (RQ2) | [Vitruvion](#15-vitruvion-2022), [PICASSO](#16-picasso-2025), [DAVINCI](#17-davinci-2024), [CAD as Language](#14-computer-aided-design-as-language-2021), [PpaCAD](#20-ppacad-parametric-primitive-analysis-with-vit-2024), [PPI-Net](#21-ppi-net-2023), [Sketch2CAD GAN](#22-sketch2cad-gan-2026) | Image → 2D CAD sketch. PICASSO and DAVINCI are planned baselines |
+| **Direct competitors for 2D cadification** (RQ2) | [Vitruvion](#15-vitruvion-2022), [PICASSO](#16-picasso-2025), [DAVINCI](#17-davinci-2024), [CAD as Language](#14-computer-aided-design-as-language-2021), [PpaCAD](#20-ppacad-parametric-primitive-analysis-with-vit-2024), [PPI-Net](#21-ppi-net-2023), [Sketch2CAD GAN](#22-sketch2cad-gan-2026) | Image → 2D CAD sketch, all on flat profiles without ellipses. Only Vitruvion has code: it and a DAVINCI reimplementation are the planned baselines. Deep dives: [Vitruvion](deep-dives/vitruvion.md), [DAVINCI & PICASSO](deep-dives/davinci-picasso.md), [newer methods](deep-dives/image-to-cad-2024-25.md) |
+| **Interactive ancestors** (RQ3) | [Interactive beautification](#26-interactive-beautification-pegasus-1997), [ShipShape](#27-shipshape-2016), [Sketch2CAD (Li et al.)](#28-sketch2cad-li-et-al-2020) | Stroke-by-stroke cleanup with constraints; sketching CAD operations in context. [Deep dives](deep-dives/interactive-beautification.md) |
+| **Raster interactive alternative** | [DoodleAssist](#23-doodleassist-2025), [SketchAssist](#24-sketchassist-2026), [CoProSketch](#25-coprosketch-2025) | Local, accumulative editing of line-art images; no geometry. Why we chose explicit primitives: [deep dive](deep-dives/interactive-diffusion.md) |
 | **2D CAD data and generation** | [SketchGraphs](#13-sketchgraphs-2020), [SketchDNN](#4-sketchdnn-2025) | The big parametric-sketch dataset; a generator trained on it |
 | **Idea we borrow** | [CLR-Wire](#3-clr-wire-2025) | Store a drawing as curves + "which curves meet", which handles the vectorizer's missing connectivity |
 | **Drawing → 3D CAD** (context, possible 3D branch) | [Free2CAD](#5-free2cad-2022), [Drawing2CAD](#6-drawing2cad-2025), [Sketch2CAD](#7-sketch2cad-2023) | None takes a raster hand sketch of a mechanical part |
@@ -328,7 +330,7 @@ before relying on details.*
 Andrei's draft proposal (interactive, accumulative diffusion for engineering illustrations) is compared
 with ours in [proposals/three-directions.md](proposals/three-directions.md). Its closest prior work:
 
-### 19. DoodleAssist (2025)
+### 23. DoodleAssist (2025)
 *Mo, Shen, Simo-Serra, Wang. "DoodleAssist: Progressive Interactive Line Art Generation with Latent Distribution Alignment." IEEE TVCG 2025.* [Project](https://markmohr.github.io/DoodleAssist), [code](https://github.com/MarkMoHR/DoodleAssist)
 - **Goal:** interactive, progressive line-art generation from sketches and text prompts.
 - **Method:** the user draws, edits or deletes strokes in an SVG editor over many rounds; a mask is
@@ -339,7 +341,7 @@ with ours in [proposals/three-directions.md](proposals/three-directions.md). Its
 - **Evaluation:** comparisons with iterative sketch-to-image methods and a user study (details not read).
 - **For us:** the direct competitor to Andrei's draft, with public code; a ready baseline.
 
-### 20. SketchAssist (2026)
+### 24. SketchAssist (2026)
 *Zou et al. (Baidu). "SketchAssist: A Practical Assistant for Semantic Edits and Precise Local Redrawing." CVPR 2026.* [arXiv 2512.14140](https://arxiv.org/abs/2512.14140)
 - **Goal:** edit line-art sketches by text instruction (add / remove / replace attributes) or by
   redrawing a masked region along user guidance lines, keeping the rest intact.
@@ -351,7 +353,7 @@ with ours in [proposals/three-directions.md](proposals/three-directions.md). Its
   only; no code found.
 - **For us:** shows local sketch editing with diffusion is well covered for illustration.
 
-### 21. CoProSketch (2025)
+### 25. CoProSketch (2025)
 *Zhan, Li, et al. (Zhejiang University, Alibaba). "CoProSketch: Controllable and Progressive Sketch Generation with Diffusion Model." arXiv 2504.08259.*
 - **Goal:** text + bounding box → rough sketch → (optional manual edit) → detailed sketch.
 - **Method:** fine-tuned SDXL that generates sketches as unsigned distance fields (raw binary sketches
@@ -363,6 +365,44 @@ with ours in [proposals/three-directions.md](proposals/three-directions.md). Its
 Also cited in Andrei's draft and not yet read: ControlNet (Zhang et al., ICCV 2023), SketchRefiner
 (TVCG 2025), SketchEvo (ICLR 2026), Smart Inker (Simo-Serra et al., SIGGRAPH 2018), layer-wise memory
 editing (Kim et al., CVPR 2025), multi-turn consistent editing (Zhou et al., ICCV 2025).
+
+## G. Interactive beautification and sketch-based CAD (direction C, 2026-12-21)
+
+The interactive ancestors of interactive cadification. Detailed notes:
+[deep-dives/interactive-beautification.md](deep-dives/interactive-beautification.md),
+[deep-dives/sketch2cad-free2cad.md](deep-dives/sketch2cad-free2cad.md).
+
+### 26. Interactive beautification: Pegasus (1997)
+*Igarashi, Matsuoka, Kawachiya, Tanaka. "Interactive Beautification: A Technique for Rapid Geometric Design." UIST 1997.* [`igarashi1997beautification`]
+- Each freehand stroke becomes a line segment as it is drawn, satisfying relations with existing
+  segments: connection, parallel, perpendicular, alignment, congruence, symmetry, equal spacing.
+- Ambiguity → several candidates; earlier segments never change; scribble to erase.
+- 18-person study: all tasks finished, ≥ 48% faster than a drawing program and CAD, more precise.
+- **For us:** the interaction model and a rule catalogue for the fitting baseline. Lines only.
+
+### 27. ShipShape (2016)
+*Fišer, Asente, Schiller, Sýkora. "Advanced Drawing Beautification with ShipShape." Computers & Graphics 2016 (SBIM 2015).* [`fiser2016shipshape`]
+- Extends beautification to arcs, circles and Bézier paths with independent rules (snapping,
+  tangents, parallel, equal length, centre snapping, path identity, symmetry, offsets) scored by
+  likelihood and combined by best-first search; ≤ 10 suggestions; Adobe Illustrator plugin.
+- Stated limitation: editing a resolved path does not update the paths related to it.
+- **For us:** rules and tolerances for fitting; its limitation is our RQ3.
+
+### 28. Sketch2CAD, Li et al. (2020)
+*Li, Pan, Bousseau, Mitra. "Sketch2CAD: Sequential CAD Modeling by Sketching in Context." ACM TOG 2020.* [`li2020sketch2cad`]
+- The user sketches one operation at a time on the current 3D model; the model's depth and normal
+  maps are given to the network as context (without it, face finding collapses: 92% → 3% IoU).
+- Network classifies and segments; geometric fitting gives exact parameters. 6-user study.
+- **For us:** context-conditioned incremental interpretation, and network + fitting. Outputs 3D.
+  Not the same as [Yang 2023](#7-sketch2cad-2023) or the 2026 GAN paper.
+
+### 29. PHT-CAD (2025)
+*Niu, Chen, Yu, Chen, Que, Li, Xue. "PHT-CAD: Efficient CAD Parametric Primitive Analysis with Progressive Hierarchical Tuning." arXiv 2503.18147.* [`niu2025phtcad`]
+- A vision-language model (from the 0.5B OCR model GOT) fine-tuned in three stages to read 2D
+  engineering drawings into primitives, constraints and dimensions; ParaCAD dataset (10M synthetic,
+  3,000 real industrial drawings).
+- Beats PICASSO and Vitruvion on SketchGraphs images; no code or weights released.
+- **For us:** curriculum training; flat profiles only. [Deep dive](deep-dives/image-to-cad-2024-25.md).
 
 ## Considered earlier (archived 3D plans)
 

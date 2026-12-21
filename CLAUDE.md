@@ -1,4 +1,8 @@
-# Thesis: freehand sketch → editable 2D CAD
+# Thesis: freehand sketch → editable 2D CAD, interactively
+
+Direction C (chosen 2026-12-21): one-shot sketch → 2D CAD pipeline first, then interactive
+accumulative cadification (add/erase strokes, the CAD drawing updates locally). Plan:
+[`encyclopedia/work-plan.md`](encyclopedia/work-plan.md).
 
 Start every session by reading [`encyclopedia/README.md`](encyclopedia/README.md): the plan, the status
 board, and links to the pages on datasets, pipeline pieces, literature and file types.

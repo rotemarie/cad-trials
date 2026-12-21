@@ -11,14 +11,18 @@
 \usepackage{enumitem}
 \usepackage{graphicx}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning}
+\usetikzlibrary{arrows.meta,positioning,fit}
 \usepackage[hidelinks]{hyperref}
 \usepackage[numbers,sort&compress]{natbib}
 \bibliographystyle{plainnat}
 
 \onehalfspacing
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.8}
 
-\title{From Freehand Sketches to Editable 2D CAD Drawings\\[0.3em]
+\title{Interactive Cadification: From Freehand Sketches to Editable 2D CAD
+  Drawings\\[0.3em]
   \large Research Proposal}
 \author{Rotem Arie\\[0.2em]
   \normalsize Advisor: Andrei Sharf\\
@@ -31,190 +35,282 @@
 
 \begin{abstract}
 Engineers often begin a design as a freehand sketch, but turning that sketch
-into CAD is still done by hand. This thesis develops a pipeline that converts a
-raster freehand sketch of a mechanical part into an editable 2D CAD drawing:
-precise geometric primitives, such as lines, arcs and circles, linked by
-constraints that capture the designer's intent. The pipeline has two stages
-(Figure~\ref{fig:main}).
-First, an existing deep vectorization method recovers clean strokes from the
-raster sketch. Second, a conversion stage, which we call cadification, turns
-those strokes into parametric primitives and constraints. We study the pipeline
-on real hand-drawn sketches from the CADSketchNet dataset. The expected
-contributions are a working sketch-to-2D-CAD pipeline, an analysis of where
-errors arise between its stages, and an evaluation protocol for real sketches
-that have no CAD ground truth.
+into CAD is still done by hand. This thesis develops a system that converts
+freehand sketches of mechanical parts into editable 2D CAD drawings: precise
+geometric primitives, such as lines, arcs, circles and ellipses, linked by
+constraints that capture the designer's intent. We build it in two stages
+(Figure~\ref{fig:main}). The first is a one-shot pipeline: an existing deep
+vectorization method recovers clean strokes from a raster sketch, and a
+conversion stage, which we call cadification, turns the strokes into
+primitives and constraints. The second makes cadification interactive and
+accumulative. The user keeps sketching on the drawing, adding and erasing
+strokes, and the system updates the CAD drawing after each edit. It changes
+only the primitives the edit affects and keeps everything the user has already
+accepted, using the constraints to work out what an edit implies. Both stages
+are trained on synthetic data made from 3D CAD models and evaluated on real
+hand-drawn sketches from the CADSketchNet dataset. The expected contributions
+are a sketch-to-2D-CAD pipeline for oblique views of mechanical parts, an
+interactive update method that keeps edits local, and an evaluation protocol
+for real sketches that have no CAD ground truth.
 \end{abstract}
 
-\section{Background}
+\section{Introduction}
 
-\begin{figure}[t]
+\begin{figure}[!t]
   \centering
   \includegraphics[width=\textwidth]{figures/main_figure.pdf}
   \caption{Overview. (a)~A real hand-drawn sketch of a pillow block from
   CADSketchNet. (b)~The strokes recovered by an existing deep vectorization
   method~\citep{yan2024deepsketch}: clean curves, but no primitives,
-  constraints or connectivity. (c)~The intended output of this thesis: an
-  editable 2D CAD drawing whose lines and ellipses are linked by constraints
-  that hold in an oblique view (parallel, concentric, tangent, coincident).
-  Panel~(c) is an illustration, made by modelling the part and projecting it
-  from the sketch's viewpoint; it is not output of the method. Bottom: training
-  pairs are generated from 3D CAD parts. Each part's projected drawing gives
-  exact primitives, and a roughened copy gives a sketch-like input.}
+  constraints or connectivity. (c)~The intended output of one-shot
+  cadification: an editable 2D CAD drawing whose lines and ellipses are linked
+  by constraints that hold in an oblique view (parallel, concentric, tangent,
+  coincident). (d)~An interactive edit: the user erases the raised ring around
+  the bore and sketches a small hole. (e)~The intended update: the ring's
+  primitives are removed, the bore's edge moves to the face it now lies on and
+  stays concentric with the housing, the hole is added, and every other
+  primitive is unchanged. Panels (c) and (e) are illustrations, made by
+  modelling the part before and after the edit and projecting it from the
+  sketch's viewpoint; they are not output of the method. Bottom: training pairs
+  are generated from 3D CAD parts. Each part's projected drawing gives exact
+  primitives, and a roughened copy gives a sketch-like input.}
   \label{fig:main}
 \end{figure}
 
 A freehand sketch is imprecise: lines wobble, strokes overlap or fail to meet,
 and one intended line may be drawn as several strokes. A CAD drawing is the
 opposite. It consists of exact primitives whose relations, such as parallelism,
-tangency and equal length, are stated as constraints, so that the drawing can be
-edited without losing its intent. Converting the first into the second therefore
+tangency and concentricity, are stated as constraints, so that the drawing can
+be edited without losing its intent. Converting the first into the second
 requires both cleaning up the geometry and inferring intent.
 
-\paragraph{Sketch vectorization.}
+Sketching is also incremental. A designer rarely draws the whole part and
+stops; they add a hole, erase a boss, redraw an edge. A converter that only
+works on a finished sketch forces the user to start over after every change. We
+therefore treat conversion as a process that keeps a CAD drawing up to date
+while the sketch evolves, and we build it in two steps: first a one-shot
+pipeline that converts a complete sketch (Figure~\ref{fig:main}a--c), then an
+interactive version that updates the drawing after each edit
+(Figure~\ref{fig:main}d--e). The one-shot pipeline is the core of the
+interactive one, and it is useful on its own for sketches drawn on paper.
+
+The sketches we target are those engineers draw of mechanical parts: 3D parts
+seen from an oblique, three-quarter view, as in the CADSketchNet
+dataset~\citep{manda2021cadsketchnet}. In such a view circles appear as
+ellipses, and many relations that hold on the part, such as perpendicularity,
+do not hold in the drawing. Existing CAD-sketch methods assume flat profiles
+(Section~\ref{sec:related}), so the choice of primitives and constraints is
+itself part of the problem.
+
+\section{Related work}
+\label{sec:related}
+
+\subsection{Sketch cleanup and vectorization}
 Vectorization converts a raster drawing into curves. \citet{yan2024deepsketch}
 treat centerline extraction as implicit surface extraction from a learned
 unsigned distance field, which handles the overlapping and broken strokes
 typical of rough sketches. Vectorization alone produces free-form curves,
-however, not CAD primitives or constraints. SwiftSketch~\citep{arar2025swiftsketch}
-goes the other way, generating vector sketches from photographs with a diffusion
-model in under a second. Its sketches are abstract, artistic renderings with a
-fixed number of strokes, so they summarize an image rather than trace precise
-geometry.
+however, not CAD primitives or constraints, and its curves are not connected
+to each other. \citet{lee2019sketchtoline} train a sketch-to-line model on
+synthetic pairs made by roughening clean line drawings, and show that a
+supervised model trained this way removes noisy strokes better than unpaired
+translation. SwiftSketch~\citep{arar2025swiftsketch} goes the other way,
+generating vector sketches from photographs with a diffusion model. Its
+sketches are abstract renderings with a fixed number of strokes, so they
+summarize an image rather than trace precise geometry.
 
-\paragraph{Parametric CAD sketch inference.}
+\subsection{Parametric CAD sketches}
 SketchGraphs~\citep{seff2020sketchgraphs} provides about 15 million parametric
-CAD sketches from Onshape, stored as graphs of primitives and constraints, and
-has enabled learned models of CAD sketches. \citet{ganin2021cadlanguage} model
-sketches as sequences and translate images into sketches.
-Vitruvion~\citep{seff2022vitruvion} generates primitives and then constraints,
-and can be conditioned on images of hand-drawn sketches.
-PICASSO~\citep{karadeniz2025picasso} infers primitives from precise or
-hand-drawn sketch images using a rendering-based self-supervised loss, and
-DAVINCI~\citep{karadeniz2024davinci} predicts primitives and constraints jointly
-in a single stage. SketchDNN~\citep{chereddy2025sketchdnn} generates SketchGraphs
-sketches with a diffusion model that predicts primitive types and parameters
-together, but it generates unconditionally and does not output constraints.
-These methods take raster images as input. Their hand-drawn
-inputs are mostly synthetic perturbations of CAD sketches, and they are trained
-on 2D profiles of the kind found in SketchGraphs.
+CAD sketches from Onshape, stored as graphs of primitives and constraints, with
+baselines for generation and for \emph{autoconstraining}: predicting the
+constraints of unconstrained geometry. \citet{ganin2021cadlanguage} model
+sketches as sequences. Vitruvion~\citep{seff2022vitruvion} generates primitives
+and then, conditioned on the primitives only, the constraints between them,
+which are passed to a geometric solver. Training its constraint model on noisy
+primitives is essential: without noise, constraint accuracy on noisy input
+drops from about 91\% to 69\%. SketchDNN~\citep{chereddy2025sketchdnn}
+generates sketches with a diffusion model that predicts primitive types and
+parameters together, but it is unconditional and outputs no constraints. All
+of these work on flat 2D profiles with lines, arcs, circles and points; none
+has an ellipse primitive.
 
-\paragraph{3D CAD generation.}
+\subsection{Inferring CAD sketches from images}
+Vitruvion can condition its primitive model on an image, including synthetic
+hand-drawn renderings made by perturbing primitives with Gaussian-process
+noise. PICASSO~\citep{karadeniz2025picasso} predicts primitives from precise or
+hand-drawn sketch images with a set-prediction network, and pretrains it
+without parameter labels through a learned differentiable renderer, which is
+one way to learn from real sketches that have no ground truth.
+DAVINCI~\citep{karadeniz2024davinci} predicts primitives and constraints
+jointly in a single network and augments data with constraint-preserving
+transformations: perturbing a constrained sketch through a solver, so that the
+result is a new sketch with the same constraints. \citet{wang2024ppa} use a
+vision transformer with separate primitive and constraint models, the same
+group's PPI-Net~\citep{wang2023ppinet} detects primitives alone, and
+PHT-CAD~\citep{niu2025phtcad} fine-tunes a vision-language model on 2D
+engineering drawings, including their dimensions. These methods share three
+limits for our purpose. They take $128\times128$ images of at most 16
+primitives (except PHT-CAD); their hand-drawn inputs are synthetic
+perturbations of flat profiles, not human sketches of 3D parts; and only
+Vitruvion has released code.
+
+\subsection{Interactive beautification and sketch-based CAD}
+Interactive beautification~\citep{igarashi1997beautification} converts each
+freehand stroke into a line segment as it is drawn, inferring constraints with
+the existing segments (connection, parallelism, perpendicularity, alignment,
+congruence, symmetry, equal spacing) and offering several candidates when the
+stroke is ambiguous. Earlier segments stay fixed, which prevents errors from
+accumulating, and an erasing gesture trims segments at their intersections.
+ShipShape~\citep{fiser2016shipshape} extends the idea to arcs and B\'ezier
+paths with independent geometric rules whose likelihoods are combined in a
+best-first search, and is integrated into Adobe Illustrator. Both are
+rule-based and handle flat drawings; ShipShape notes that changing an earlier
+path does not update the paths related to it. Sketch2CAD~\citep{li2020sketch2cad}
+lets the user build a 3D model by sketching one operation at a time on top of
+the current model, which is rendered as depth and normal maps and given to the
+network as context; its ablation shows the context is essential. Network
+predictions are turned into exact parameters by geometric fitting.
+Free2CAD~\citep{li2022free2cad} parses a whole drawing: a transformer groups
+the strokes into operations, and fitting each group in 3D corrects the
+grouping of the next. It needs the order in which strokes were drawn and
+supports cuboids and cylinders. Both output 3D operations, not 2D drawings.
+
+\subsection{Interactive sketch-guided image generation}
+Diffusion models have been used for interactive line-art generation.
+DoodleAssist~\citep{mo2026doodleassist} regenerates only the regions where
+strokes were added or changed, copying the rest from the previous result, over
+many rounds. SketchAssist~\citep{zou2026sketchassist} edits character line art
+by text instruction or by redrawing a masked region along user strokes, and
+CoProSketch~\citep{zhan2025coprosketch} generates a rough sketch, lets the user
+edit it, and then generates a detailed one. Smart
+Inker~\citep{simoserra2018inking} inks rough sketches in real time with
+interactive tools for completing and erasing strokes. These methods produce
+raster images of illustrations: they keep no record of primitives or
+constraints, and whether the result is geometrically regular is not measured.
+They show that local, accumulative editing is wanted; our work provides it for
+a representation in which consistency can be guaranteed rather than learned.
+
+\subsection{Drawings to 3D CAD}
 DeepCAD~\citep{wu2021deepcad} treats a CAD model as a sequence of sketch and
-extrude commands and generates it with a Transformer, trained on a dataset of
-about 178,000 Onshape models that later work reuses.
-BrepGen~\citep{xu2024brepgen} instead generates the boundary representation
-directly, denoising faces, edges and vertices as a tree with a diffusion model,
-and is the first to produce free-form curved surfaces. Both generate shapes
-unconditionally or from 3D input, not from drawings.
+extrude commands, trained on about 178,000 Onshape models taken from the ABC
+dataset~\citep{koch2019abc}. BrepGen~\citep{xu2024brepgen} generates the
+boundary representation directly with a diffusion model.
 CLR-Wire~\citep{ma2025clrwire} encodes 3D curve wireframes as curve geometry
-together with an adjacency list of shared endpoints, and generates them with
-flow matching. It can be conditioned on a sketch, but the sketch is reduced to
-a single global image feature, and the authors note that this loses local
-geometric detail. Its sketches are also computer renders, not hand drawings.
-The result follows the overall structure of the drawing rather than the lines
-actually drawn, which is what a CAD drawing must reproduce.
+plus an adjacency list of shared endpoints; it can be conditioned on a sketch,
+but only through a single global image feature.
+Drawing2CAD~\citep{qin2025drawing2cad} translates exact vector engineering
+drawings into sketch-and-extrude sequences, and
+Sketch2CAD~\citep{yang2023sketch2cad} rebuilds simple objects from a single
+wireframe image. These methods target 3D models; we use their data (DeepCAD,
+ABC) and CLR-Wire's representation of connectivity.
 
-\paragraph{Drawings to CAD.}
-Several methods convert drawings into CAD models directly.
-Free2CAD~\citep{li2022free2cad} groups the pen strokes of a freehand drawing into
-parts and maps each group to a CAD command. It needs the order in which strokes
-were drawn and a known camera, and it is trained on synthetic drawings.
-Drawing2CAD~\citep{qin2025drawing2cad} translates vector engineering drawings in
-SVG into sketch and extrude sequences, using about 158,000 drawings rendered from
-DeepCAD models. Its inputs are exact projections, not sketches.
-Sketch2CAD~\citep{yang2023sketch2cad} predicts the type, pose and size of simple
-objects from a single wireframe image and rebuilds them in Rhino, but fails on
-complex scenes. All three output 3D models, and none takes a raster hand drawing
-of a mechanical part as input.
-
-\paragraph{Real sketch data.}
+\subsection{Sketch data}
 Real mechanical sketches are scarce. CADSketchNet~\citep{manda2021cadsketchnet}
 contains 801 hand-drawn sketches, one for each 3D model in an engineering shape
-benchmark, drawn on a tablet from a viewing direction chosen by the participant.
-It also provides computer-generated sketches of 58,696 models. It was built for
-shape retrieval, so it has no 2D CAD ground truth. SketchCleanNet and
+benchmark, drawn on a tablet from a viewing direction chosen by the
+participant, and 58,696 computer-generated sketches. It was built for shape
+retrieval and has no 2D CAD ground truth. SketchCleanNet and
 SketchCleanGAN~\citep{manda2022sketchcleannet,kosalaraman2024sketchcleangan}
-add clean sketches traced by hand from the same 801 models, but their training
-inputs are computer-generated sketches, not the hand-drawn ones. No public
-release pairs a real hand-drawn sketch with a clean counterpart.
-\citet{lee2019sketchtoline} face the same shortage for illustrations. They
-roughen clean line drawings by adding length-dependent noise to each curve,
-splitting long curves into pieces and drawing strokes several times, then give
-the result a real sketch texture with an unpaired translation model. A
-supervised model trained on these synthetic pairs removes noisy strokes better
-than unpaired translation models, which tend to preserve them.
-OrthoCAD-322K~\citep{mahajan2025orthocad} pairs about 322,000 vector orthographic
-drawings (DXF) with 3D CAD models and retrieves the model that matches a drawing.
-Its drawings are precise CAD exports, and retrieval returns an existing model
-rather than an editable drawing of the input.
+add clean sketches traced by hand from the same models, but train on
+computer-generated rough sketches; no release pairs a real hand-drawn sketch
+with a clean counterpart. OrthoCAD-322K~\citep{mahajan2025orthocad} pairs
+322,000 precise orthographic drawings with 3D models for retrieval.
 
-\paragraph{Gap.}
-Existing CAD sketch methods are trained and tested on clean profiles or
-synthetic perturbations of them, while real sketches of mechanical parts are
-drawn as views of 3D objects. Vectorization methods produce clean curves but stop
-short of CAD primitives and constraints. Drawing-to-CAD methods assume exact
-vector drawings or ordered pen strokes, and they target 3D models. We found no work that connects the two
-and evaluates the result on real hand-drawn mechanical sketches.
+\subsection{Gap}
+CAD-sketch inference methods are trained and tested on flat profiles, mostly
+with synthetic noise, and work one shot; real sketches of mechanical parts are
+oblique views of 3D objects, and are drawn and revised incrementally.
+Interactive beautification systems update a drawing stroke by stroke but are
+rule-based, work on flat drawings, and do not revise earlier geometry.
+Interactive diffusion systems edit locally but produce images without
+geometry. We found no work that converts hand-drawn sketches of mechanical
+parts into constrained 2D CAD drawings, and none that keeps such a drawing up
+to date as the sketch is edited.
+
+\section{Research questions}
+
+\begin{enumerate}[label=\textbf{RQ\arabic*.},leftmargin=*]
+  \item How accurately does current deep vectorization recover the intended
+        strokes of real mechanical sketches, how much does fine-tuning on
+        synthetic pairs improve it, and which remaining errors matter for
+        cadification?
+  \item How should vectorized strokes of an oblique view be converted into CAD
+        primitives and constraints, and does working from vector strokes
+        improve on methods that start from the raster image?
+  \item How can the CAD drawing be updated after each added or erased stroke so
+        that the change stays local, accepted geometry is preserved, and the
+        constraints carry the consequences of the edit?
+  \item How can the one-shot and interactive results be evaluated on real
+        sketches that have no CAD ground truth?
+\end{enumerate}
 
 \section{Methodology}
 
-The pipeline is shown in Figure~\ref{fig:pipeline}. The vectorization stage will
-reuse an existing method. The design of the cadification stage is the main open
-question of this thesis, and we will compare several approaches to it.
+The system is shown in Figure~\ref{fig:pipeline}. Vectorization reuses an
+existing method; one-shot cadification and the interactive update are the
+stages this thesis develops. The one-shot pipeline is built first, since the
+interactive update reuses its models.
 
-\begin{figure}[ht]
+\begin{figure}[!ht]
   \centering
   \begin{tikzpicture}[
       font=\small,
-      node distance=6mm and 6mm,
+      node distance=5mm and 5mm,
       box/.style={draw=black!55, rounded corners=2pt, align=center,
-                  minimum width=30mm, minimum height=14mm},
+                  minimum width=27mm, minimum height=13mm},
       reused/.style={box, fill=black!8},
       open/.style={box, draw=blue!70!black, very thick, fill=blue!8},
       flow/.style={-{Latex[length=2mm]}, black!65},
       aux/.style={-{Latex[length=2mm]}, black!50, dashed}]
-    \node[box] (in) {\textbf{Freehand sketch}\\raster, CADSketchNet};
+    \node[box] (in) {\textbf{Freehand sketch}\\raster or pen strokes};
     \node[reused, right=of in] (vec) {\textbf{Vectorization}\\Yan et al.\ 2024};
-    \node[open, right=of vec] (cad) {\textbf{Cadification}\\primitives, constraints};
+    \node[open, right=of vec] (cad) {\textbf{Cadification}\\primitives,\\constraints};
     \node[box, right=of cad] (out) {\textbf{2D CAD drawing}\\editable};
-    \node[box, below=of cad] (data) {\textbf{Synthetic pairs}\\rendered from CAD};
+    \node[box, above=of out] (edit) {\textbf{User edit}\\add / erase strokes};
+    \node[open, above=of cad] (upd) {\textbf{Interactive update}\\local, constrained};
+    \node[box, below=of cad] (data) {\textbf{Synthetic data}\\from 3D CAD parts};
     \draw[flow] (in) -- (vec);
     \draw[flow] (vec) -- (cad);
     \draw[flow] (cad) -- (out);
+    \draw[flow] (out) -- (edit);
+    \draw[flow] (edit) -- (upd);
+    \draw[flow] (upd) -- (cad);
     \draw[aux] (data) -- node[right] {training} (cad);
     \draw[aux] (data) -| node[pos=0.25, below] {fine-tuning} (vec);
   \end{tikzpicture}
-  \caption{Proposed pipeline. Vectorization reuses an existing method,
-  fine-tuned on synthetic pairs; cadification is the stage this thesis
-  develops.}
+  \caption{Proposed system. One-shot: sketch, vectorization, cadification, CAD
+  drawing. Interactive: each user edit is passed to the update stage, which
+  changes the current drawing locally. Pen strokes drawn on a tablet are
+  already vectors and skip vectorization. Blue: stages this thesis develops.}
   \label{fig:pipeline}
 \end{figure}
 
-We ask three research questions:
-\begin{enumerate}[label=\textbf{RQ\arabic*.},leftmargin=*,noitemsep]
-  \item How accurately does current deep vectorization recover the intended
-        strokes of real mechanical sketches, how much does fine-tuning on
-        synthetic pairs improve it, and which remaining errors matter for the
-        later CAD conversion?
-  \item How should vectorized strokes be converted into CAD primitives and
-        constraints, and does working from vector strokes improve on methods
-        that start from the raster image?
-  \item How can the result be evaluated on real sketches that have no CAD
-        ground truth?
-\end{enumerate}
+\subsection{Synthetic data from 3D CAD parts}
+No real sketches have CAD ground truth, so all learned stages are trained on
+synthetic data. We project 3D parts from ABC~\citep{koch2019abc} and
+DeepCAD~\citep{wu2021deepcad} into five views (front, top, right and two
+oblique views) with hidden-line removal, keeping visible sharp edges and
+silhouettes and dropping hidden, seam and tangent-continuous edges, as in
+technical drawings. Every drawing comes with exact labels: each edge's type
+(line, circular arc, circle, ellipse, elliptical arc or B-spline) and
+parameters, and the points where edges meet. A pilot run produced 11,232 parts
+($\approx$56,000 drawings), split into training, validation and test sets by
+part. Rough sketch-like copies of each drawing are rendered as described
+below. DeepCAD parts also come with their construction sequences, which lets us
+generate realistic edits (Section~\ref{sec:interactive}).
 
-\paragraph{Vectorization.}
-We will first apply the method of \citet{yan2024deepsketch} to the real
-CADSketchNet sketches without retraining and catalogue its failure modes on
-mechanical drawings, such as merged parallel lines, broken corners and
-fragmented circles (RQ1). Its released model is trained on non-mechanical
-sketches, so we will then fine-tune it. Real hand-drawn sketches have no clean
-counterparts, so, following SketchCleanNet~\citep{manda2022sketchcleannet}
-and \citet{lee2019sketchtoline}, we
-will fine-tune on synthetic pairs: rough sketches rendered from CAD models,
-paired with clean drawings of the same models. The released training code
-already builds its rough inputs from clean SVG drawings, so fine-tuning needs
-only clean SVG drawings of mechanical parts, which projected CAD edges provide.
+\subsection{Vectorization}
+We first applied the method of \citet{yan2024deepsketch} to 84 real
+CADSketchNet sketches without retraining and catalogued its failure modes on
+mechanical drawings (RQ1). It keeps the drawn ink faithfully, but splits
+strokes at every junction without connecting them, tangles closely spaced
+parallel lines, and merges concentric circles; the input resolution trades the
+last two against fragmentation of long strokes. Its released model is trained
+on non-mechanical sketches, so we will fine-tune it. Real hand-drawn sketches
+have no clean counterparts, so, following
+SketchCleanNet~\citep{manda2022sketchcleannet} and \citet{lee2019sketchtoline},
+we fine-tune on synthetic pairs: rough sketches rendered from CAD models,
+paired with clean drawings of the same models.
 
 The synthetic sketches are made at two levels, because the vectorizer's
 training targets cover only a few pixels around each target line, and ink
@@ -232,51 +328,114 @@ strokes that grows with stroke length, with each stroke split into pieces and
 drawn several times. We do not use their second, texture-transfer step, since
 CADSketchNet sketches are clean tablet strokes. A first run on 11,232 parts
 from ABC and DeepCAD produced 19,750 training drawings in nine stroke styles.
-The catalogue determines which
-distortions the synthetic sketches must reproduce. After fine-tuning, we repeat
-the catalogue on the real sketches to measure the remaining gap between
-synthetic and real input, and to fix what the cadification stage must
-tolerate.
+After fine-tuning, we repeat the catalogue on the same real sketches to
+measure the remaining gap between synthetic and real input, and to fix what
+cadification must tolerate.
 
-\paragraph{Cadification.}
-We will compare three approaches, from simplest to most learned (RQ2):
+\subsection{One-shot cadification}
+\label{sec:oneshot}
+Cadification takes vectorized strokes and outputs primitives and constraints.
+
+\paragraph{Primitives and constraints for oblique views.}
+Our drawings are parallel projections of 3D parts, so the primitive set must
+include ellipses and elliptical arcs, the images of circles. The constraint set
+must contain only relations that survive the projection: coincidence,
+parallelism, tangency, concentricity, collinearity, midpoints and equal ratios
+along a line. Perpendicularity, equal length of non-parallel edges, and
+horizontal or vertical alignment do not survive, and constraints such as these,
+which dominate the flat-profile datasets, cannot be used as they are. Circles
+in parallel planes project to ellipses with the same shape and orientation,
+which gives an additional, projection-specific relation. We will define this
+vocabulary formally and label it automatically on the synthetic drawings,
+where the exact geometry is known.
+
+\paragraph{Approaches.} We will compare three, from simplest to most learned
+(RQ2):
 \begin{enumerate}[noitemsep]
-  \item \textbf{Fitting.} Segment strokes, fit primitives to each segment, then
-        infer constraints with geometric rules or a learned constraint model in
-        the style of Vitruvion.
-  \item \textbf{Image-based baselines.} Apply PICASSO or DAVINCI directly to the
-        raster sketch, skipping vectorization. This shows whether vectorization
-        helps at all.
-  \item \textbf{Learned stroke-to-CAD model.} Train a model that takes the
-        vectorized strokes as input and predicts primitives and constraints.
-        Vectorization returns strokes without connectivity, so the model must
-        also recover which strokes meet. Following CLR-Wire~\citep{ma2025clrwire},
-        we will represent the drawing as curve geometry plus an adjacency list,
-        so that geometry and connectivity are predicted together.
+  \item \textbf{Fitting.} Rebuild stroke connectivity, segment strokes at
+        corners, fit primitives to each segment, then infer constraints with
+        geometric rules in the spirit of interactive
+        beautification~\citep{igarashi1997beautification,fiser2016shipshape},
+        and solve them with a geometric constraint solver.
+  \item \textbf{Image-based baselines.} Apply image-to-CAD-sketch models to the
+        raster sketch, skipping vectorization: Vitruvion, which has released
+        code, and a reimplementation of DAVINCI's joint primitive and
+        constraint prediction, both retrained on our synthetic oblique views.
+        This shows whether vectorization helps.
+  \item \textbf{Learned stroke-to-CAD model.} A model that takes the vectorized
+        strokes and predicts primitives and constraints. Vectorization returns
+        strokes without connectivity, so the model must also recover which
+        strokes meet. Following CLR-Wire~\citep{ma2025clrwire}, we represent
+        the drawing as curve geometry plus an adjacency list. As in
+        Vitruvion, the constraint part is trained on noisy primitives.
 \end{enumerate}
 
-Two properties of the data shape all three approaches. First, CADSketchNet
-sketches show 3D parts from an oblique view, so circles appear as ellipses and
-parallel edges may converge. The primitive set must therefore include ellipses,
-and constraints that hold only in a flat profile cannot be assumed. Second, the
-learned approaches need paired training data. We can generate such pairs by
-projecting the edges of 3D CAD models into 2D, which gives exact primitives, and
-then rendering them with sketch-like distortion. The same generator supplies the
-fine-tuning pairs for vectorization, so both stages are trained on one data
-source.
+\subsection{Interactive cadification}
+\label{sec:interactive}
+The interactive system keeps a state: the strokes drawn so far, the current
+primitives and constraints, which strokes each primitive came from, and which
+primitives the user has accepted. A user edit is one of: adding strokes,
+erasing strokes, or redrawing over existing geometry. After each edit the
+system updates the state (RQ3) in three steps:
+\begin{enumerate}[noitemsep]
+  \item \textbf{Locate.} Find the primitives the edit touches: those its
+        strokes overlap or would connect to, and, for erasures, the
+        primitives whose strokes were removed.
+  \item \textbf{Re-infer locally.} Run cadification on the new strokes with the
+        current drawing as context, as Sketch2CAD does with its rendered
+        model~\citep{li2020sketch2cad}, and infer constraints between new and
+        existing primitives. Accepted primitives are held fixed unless the edit
+        is drawn over them.
+  \item \textbf{Propagate.} Remove the constraints of erased primitives and let
+        the solver and the remaining constraints settle the primitives that
+        depended on them; report every primitive that changed.
+\end{enumerate}
+When an edit is ambiguous, the system offers a few candidates, as interactive
+beautification does. The constraint graph is what makes local updates
+possible: it tells the system which other primitives an edit can affect.
+Pen strokes from a tablet are already vectors, so in the interactive setting
+vectorization is needed only to clean up individual strokes.
 
-\paragraph{Evaluation.}
-On synthetic pairs, where ground truth is known, we will measure primitive and
-constraint accuracy and the Chamfer distance between the predicted and true
-drawings. Real sketches have no ground truth (RQ3), so we will measure:
+\paragraph{Training and testing data for edits.} We simulate drawing sessions
+from the synthetic drawings. Revealing a drawing's edges in a plausible order
+(outline first, then features) gives sequences of additions. For DeepCAD parts,
+removing the last operations of the construction sequence and projecting the
+part before and after gives realistic feature-level edits, including their
+consequences, such as edges that appear or move when a feature is removed, as
+in Figure~\ref{fig:main}d--e. Erasures are the same pairs in reverse.
+
+\section{Evaluation}
+On synthetic data, where ground truth is known, we will measure primitive and
+constraint accuracy (precision and recall after matching) and the Chamfer
+distance between predicted and true drawings. Real sketches have no ground
+truth (RQ4), so we will measure:
 \begin{itemize}[noitemsep]
   \item fidelity: the distance between the rendered CAD drawing and the drawn
         strokes;
-  \item validity: whether the primitives connect into a consistent drawing;
+  \item validity: whether the primitives connect into a consistent drawing and
+        the constraints are satisfiable;
   \item simplicity: the number of primitives, compared with a manual count.
 \end{itemize}
+For the interactive system we will additionally measure, on simulated sessions,
+\emph{locality} (the fraction of primitives changed outside the region an edit
+should affect), \emph{preservation} (whether accepted primitives stay
+unchanged), the accuracy of the drawing after each step, and the update time.
 To check that these measures agree with human judgement, we will annotate a
-small subset of real sketches by hand.
+small subset of real sketches by hand, and run a small user study in which
+participants draw and edit parts with the interactive system.
+
+\section{Expected contributions}
+\begin{itemize}[noitemsep]
+  \item A pipeline that converts hand-drawn sketches of mechanical parts in
+        oblique views into constrained 2D CAD drawings, with a primitive and
+        constraint vocabulary suited to such views.
+  \item An interactive, accumulative update method that keeps edits local and
+        uses constraints to propagate their consequences.
+  \item A synthetic data generator that produces labelled drawings, rough
+        sketches and realistic edits from 3D CAD parts.
+  \item An evaluation protocol for real sketches without CAD ground truth, and
+        an analysis of where errors arise between the stages.
+\end{itemize}
 
 \bibliography{references}
 
