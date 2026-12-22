@@ -14,6 +14,8 @@ def load():
 
 def test_builds_pdf_from_any_cwd(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)  # inputs must resolve relative to the script, not the cwd
-    out = load().build(tmp_path / "f.pdf")
-    assert out.exists() and out.read_bytes()[:4] == b"%PDF"
-    assert os.path.getsize(out) > 20_000
+    mod = load()
+    for build in (mod.build, mod.build_data):
+        out = build(tmp_path / f"{build.__name__}.pdf")
+        assert out.exists() and out.read_bytes()[:4] == b"%PDF"
+        assert os.path.getsize(out) > 20_000

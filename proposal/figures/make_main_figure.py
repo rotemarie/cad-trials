@@ -1,8 +1,10 @@
-"""The proposal's main figure: freehand sketch → vectorized strokes → editable 2D CAD drawing, a row
-showing an interactive edit (strokes erased and added → the drawing updates locally), and a strip
-showing how synthetic training pairs are made.
+"""The proposal's figures.
 
-    .venv/bin/python proposal/figures/make_main_figure.py      # writes main_figure.pdf here
+main_figure.pdf: freehand sketch → vectorized strokes → editable 2D CAD drawing, and a row showing an
+interactive edit (strokes erased and added → the drawing updates locally).
+data_figure.pdf: how synthetic training pairs are made (3D part → projected drawing → rough sketch).
+
+    .venv/bin/python proposal/figures/make_main_figure.py      # writes both PDFs here
 
 Reads only proposal/figures/src/ (made by prepare_inputs.py), so it needs no CAD libraries.
 """
@@ -113,17 +115,18 @@ def arrow(fig, x0, x1, y, text, color=MUTED, weight="normal", dy=0.03):
              fontweight=weight, linespacing=1.15)
 
 
+# Both figures are laid out on the same canvas (inches below are fractions of H) and saved with a
+# tight bounding box, so each keeps the geometry it had when they were one figure.
+W, H = 6.5, 5.45
+K = 3.3 / H  # vertical offsets were tuned for a 3.3 in tall figure; keep them in inches
+
+
 def build(out_pdf: Path) -> Path:
     out_pdf = Path(out_pdf)
     target = json.loads((SRC / "target_drawing.json").read_text())
-    clean = json.loads((SRC / "abc_clean.json").read_text())
-    for e in clean["edges"]:  # the exporter's JSON holds parameters; sample them for drawing
-        e["points"] = _sample(e)
-
     edited = json.loads((SRC / "edited_drawing.json").read_text())
 
-    W, H = 6.5, 5.45
-    k = 3.3 / H  # vertical offsets below were tuned for a 3.3 in tall figure; keep them in inches
+    k = K
     fig = plt.figure(figsize=(W, H))
     # top row: three equal panels with room for arrows between them; height follows the sketch's
     # aspect (416 x 324 px) so the images fill their boxes
@@ -192,25 +195,33 @@ def build(out_pdf: Path) -> Path:
     _key(fig, xs[1], mid_y - 0.02 * k, [("erased", ERASE, (0, (2.2, 1.6))), ("user stroke", ACCENT, "-")])
     _key(fig, xs[2], mid_y - 0.02 * k, [("unchanged", "#9a9a9a", "-"), ("new or updated", ACCENT, "-")])
 
-    # training strip
-    sy, sh = 0.0, 0.24 * k
-    fig.add_artist(plt.Line2D([0.005, 0.995], [sy + sh + 0.045 * k, sy + sh + 0.045 * k], transform=fig.transFigure,
-                              color="#cccccc", lw=0.6))
-    fig.text(0.005, sy + sh + 0.025 * k, "Training pairs, made from 3D CAD parts (ABC, DeepCAD):",
-             fontsize=7.6, va="center", fontweight="bold")
-    bx = [0.245, 0.485, 0.725]
-    bw = 0.19
+    fig.savefig(out_pdf, bbox_inches="tight", pad_inches=0.02)
+    plt.close(fig)
+    return out_pdf
+
+
+def build_data(out_pdf: Path) -> Path:
+    """Training pairs: 3D CAD part → projected drawing (exact primitives) → rough sketch."""
+    out_pdf = Path(out_pdf)
+    clean = json.loads((SRC / "abc_clean.json").read_text())
+    for e in clean["edges"]:  # the exporter's JSON holds parameters; sample them for drawing
+        e["points"] = _sample(e)
+
+    k = K
+    fig = plt.figure(figsize=(W, H))
+    sy, sh = 0.0, 0.36 * k
+    bx = [0.0, 0.37, 0.74]
+    bw = 0.26
     b0 = fig.add_axes([bx[0], sy, bw, sh]); show_image(b0, SRC / "abc_part3d.png", frame=False)
-    b1 = fig.add_axes([bx[1], sy, bw, sh]); show_drawing(b1, clean["edges"], pad=0.06); draw_edges(b1, clean["edges"], lw=0.5)
+    b1 = fig.add_axes([bx[1], sy, bw, sh]); show_drawing(b1, clean["edges"], pad=0.06); draw_edges(b1, clean["edges"], lw=0.6)
     b2 = fig.add_axes([bx[2], sy, bw, sh]); show_image(b2, SRC / "abc_rough.png", darken=2.0, thicken=5)
     for s in b1.spines.values():
         s.set_visible(True)
-    fig.text(0.005, sy + sh / 2, "Each part gives the exact\nprimitives (cadification's\n"
-             "ground truth) and a rough\nsketch, which the vectorizer\nturns into realistic input.", fontsize=6.6, color=MUTED,
-             va="center", linespacing=1.3)
     my = sy + sh / 2
-    arrow(fig, bx[0] + bw + 0.005, bx[1] - 0.005, my + 0.035 * k, "projection", dy=0.03 * k)
-    arrow(fig, bx[1] + bw + 0.005, bx[2] - 0.005, my + 0.035 * k, "roughening", dy=0.03 * k)
+    arrow(fig, bx[0] + bw + 0.012, bx[1] - 0.012, my + 0.035 * k, "projection", dy=0.03 * k)
+    arrow(fig, bx[1] + bw + 0.012, bx[2] - 0.012, my + 0.035 * k, "roughening", dy=0.03 * k)
+    for ax, lab in zip((b0, b1, b2), ("3D CAD part", "projected drawing", "rough sketch")):
+        ax.set_title(lab, fontsize=7.6, pad=2, loc="left")
 
     fig.savefig(out_pdf, bbox_inches="tight", pad_inches=0.02)
     plt.close(fig)
@@ -283,3 +294,4 @@ def _sample(e):
 
 if __name__ == "__main__":
     print(build(HERE / "main_figure.pdf"))
+    print(build_data(HERE / "data_figure.pdf"))
