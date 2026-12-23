@@ -59,6 +59,14 @@ background" (the repo's defaults are anime words), negative prompt against peopl
 per input, 20 steps, ControlNeXt scale 0.9 (repo default), seed 0, regenerated region = added strokes
 dilated by 25 px. All recorded in `<out>/run.json`.
 
+## First results (2026-12-23)
+
+One-shot on the 84 CADSketchNet sketches, technical-drawing prompt, strokes as drawn: 320 s on one RTX
+3090; ink recall 0.871, precision 0.156. It keeps the overall outline but invents machinery that was
+never drawn (a plain plate becomes a fan panel), adds grey backgrounds and guide lines, and changes the
+proportions of what was drawn. Fairness check queued: strokes redrawn solid black 3 px
+(`--ink-width 3`, like DoodleAssist's editor) and its own style-only prompt with stronger control.
+
 ## What to look at
 
 - One-shot: does it keep the drawn lines where they are (fidelity to the input ink, measured as in the

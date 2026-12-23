@@ -61,8 +61,10 @@ def load_pipeline(base: Path, ckpt: Path, device: str, scale: float):
 TO_TENSOR = transforms.Compose([transforms.ToTensor(), transforms.Normalize([0.5], [0.5])])
 
 
-def fit_canvas(img: Image.Image, margin: float = 0.06) -> Image.Image:
-    """Crop to the ink, scale the long side to fill the canvas minus a margin, center on white."""
+def fit_canvas(img: Image.Image, margin: float = 0.06, ink_width: int = 0) -> Image.Image:
+    """Crop to the ink, scale the long side to fill the canvas minus a margin, center on white.
+    ink_width > 0 redraws the strokes solid black, ink_width px wide (DoodleAssist's own editor draws
+    solid black strokes; CADSketchNet's are thin and light grey)."""
     g = np.asarray(img.convert("L"))
     ys, xs = np.nonzero(g < 200)
     if len(xs):
@@ -73,6 +75,11 @@ def fit_canvas(img: Image.Image, margin: float = 0.06) -> Image.Image:
     out = np.full((SIZE, SIZE), 255, np.uint8)
     y0, x0 = (SIZE - g.shape[0]) // 2, (SIZE - g.shape[1]) // 2
     out[y0:y0 + g.shape[0], x0:x0 + g.shape[1]] = g
+    if ink_width > 0:
+        ink = (out < 200).astype(np.uint8)
+        if ink_width > 1:
+            ink = cv2.dilate(ink, np.ones((ink_width, ink_width), np.uint8))
+        out = np.where(ink > 0, 0, 255).astype(np.uint8)
     return Image.fromarray(out).convert("RGB")
 
 
@@ -93,7 +100,7 @@ def run_oneshot(pipe, src: Path, out: Path, args):
     blank = Image.new("RGB", (SIZE, SIZE), "white")
     full = np.ones((SIZE, SIZE), np.float32)
     for p in sorted(src.glob("*.png")):
-        sketch = fit_canvas(Image.open(p))
+        sketch = fit_canvas(Image.open(p), ink_width=args.ink_width)
         sketch.save(out / f"{p.stem}_input.png")
         for k, im in enumerate(generate(pipe, sketch, blank, full, args.samples, args.seed, args)):
             im.save(out / f"{p.stem}_s{k}.png")
@@ -131,6 +138,8 @@ def main():
     ap.add_argument("--steps", type=int, default=20)
     ap.add_argument("--scale", type=float, default=0.9, help="ControlNeXt control level (repo default)")
     ap.add_argument("--dilate", type=int, default=25, help="px, region around added strokes to regenerate")
+    ap.add_argument("--ink-width", type=int, default=0,
+                    help="oneshot: redraw input strokes solid black, this many px wide (0 = as drawn)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default="cuda")
     args = ap.parse_args()
