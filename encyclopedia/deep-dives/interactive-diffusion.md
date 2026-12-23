@@ -39,6 +39,15 @@ Zhan, Li, et al. (Zhejiang University, Alibaba). [arXiv 2504.08259](https://arxi
 - **Model:** SDXL fine-tuned to generate sketches as **unsigned distance fields** (training on raw
   binary sketches gave "chaotic" results) — the same representation idea as Deep Sketch Vectorization.
 
+## Running it on engineering sketches (planned 2026-12-23)
+
+Code, weights and base model are all public, so we run it ourselves rather than argue from its
+paper: `cad-trials/experiments/doodleassist/` (runner, edit-pair maker, scorer) and
+`cad-trials/envs/doodleassist.md`. Questions: does it keep drawn lines where they are, straighten and
+close them, or invent details (one-shot, 84 real sketches)? In an edit session, is everything outside
+the edited region untouched, and does a newly drawn hole land on its exact geometry (30 pairs with
+ground truth)? Results go here.
+
 ## The pattern, and why it pointed us to C
 
 All three work on raster images of illustrations, keep no geometry, and must *learn* (or enforce with

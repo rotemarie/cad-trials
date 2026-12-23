@@ -162,6 +162,14 @@ Goal: test whether working from vector strokes beats working from the raster ima
       described (see [deep-dives/davinci-picasso.md](deep-dives/davinci-picasso.md)).
 - [ ] Not planned: PICASSO, PHT-CAD, Wang et al. 2024 (no code; flat profiles). Cite their numbers.
 
+- [ ] **DoodleAssist comparison** (side experiment, 2026-12-23): ready to run on the cluster —
+      `cad-trials/envs/doodleassist.md` (setup), `cad-trials/slurm/doodleassist.sbatch`. One-shot on
+      the 84 CADSketchNet sketches; edit sessions on 30 pairs from exported drawings (a hole or boss
+      added, exact geometry known); scored by `score_doodleassist.py` (ink kept / invented; change
+      outside the edited region; distance of the new feature to its true geometry).
+- [ ] Vitruvion weights: email sent to the authors? (rpa@princeton.edu, cc aseff@princeton.edu,
+      wz2247@nyu.edu; 2026-12-23)
+
 **Information to collect:** Vitruvion repo state and licence; CPTSketchGraphs licence and size.
 
 ## Phase 6. One-shot method 3: learned stroke-to-CAD model (6–8 weeks)
