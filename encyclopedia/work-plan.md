@@ -150,8 +150,10 @@ only junction gaps.
 
 Goal: test whether working from vector strokes beats working from the raster image (RQ2).
 
-- [ ] **Vitruvion** (only method with released code: <https://lips.cs.princeton.edu/vitruvion>,
-      <https://github.com/PrincetonLIPS/vitruvion>): set up, run the released model on our raster
+- [ ] **Vitruvion** (only method with released code, <https://github.com/PrincetonLIPS/vitruvion>;
+      **its pretrained weights are gone** since 2024 — 404, GitHub issues #8/#9/#11 unanswered — so it
+      must be retrained, from SketchGraphs (still downloadable, 6 GB) or directly on our data; or ask
+      the authors for the weights): set up, run the released model on our raster
       sketches as-is (expected to fail on oblique views: no ellipses; should do better on
       orthographic ones, its native setting), then retrain on our synthetic drawings with ellipse
       added to its primitive set. Report oblique and orthographic results separately.

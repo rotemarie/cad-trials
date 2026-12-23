@@ -3,8 +3,11 @@
 *Last updated: 2026-12-21. Read in full (both papers, including appendices).*
 
 **Papers.** Seff, Zhou, Richardson, Adams. "Vitruvion: A Generative Model of Parametric CAD
-Sketches." ICLR 2022. [arXiv 2109.14124](https://arxiv.org/abs/2109.14124). Code and models:
-<https://lips.cs.princeton.edu/vitruvion> · Seff, Ovadia, Zhou, Adams. "SketchGraphs: A Large-Scale
+Sketches." ICLR 2022. [arXiv 2109.14124](https://arxiv.org/abs/2109.14124). Code:
+<https://github.com/PrincetonLIPS/vitruvion>. **Pretrained weights and preprocessed data are no longer
+available** (checked 2026-12-23): the hosting account at users.flatironinstitute.org/~wzhou was
+removed, every download returns 404/403 since Sept 2024, and GitHub issues #8, #9, #11 asking for a
+mirror are unanswered. The raw SketchGraphs data is still downloadable, so the model can be retrained. · Seff, Ovadia, Zhou, Adams. "SketchGraphs: A Large-Scale
 Dataset for Modeling Relational Geometry in Computer-Aided Design." ICML 2020 workshop.
 [arXiv 2007.08506](https://arxiv.org/abs/2007.08506). Code and data:
 <https://github.com/PrincetonLIPS/SketchGraphs>.
