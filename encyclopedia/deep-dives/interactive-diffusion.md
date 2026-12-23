@@ -64,6 +64,12 @@ follows the outline but draws every edge as two or three parallel lines, adds ha
 and backgrounds and extra rings around bores, and does not straighten or regularize anything (wobbly
 lines stay wobbly, skew is kept). It restyles a sketch; it doesn't make it more precise.
 
+Same sketches across the three settings (sample 0 of each):
+
+![DoodleAssist one-shot, sheet 1](../assets/doodleassist_oneshot_1.png)
+
+![DoodleAssist one-shot, sheet 2](../assets/doodleassist_oneshot_2.png)
+
 Edit sessions: pending.
 
 ## The pattern, and why it pointed us to C
