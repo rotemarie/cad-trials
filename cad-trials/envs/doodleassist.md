@@ -61,11 +61,23 @@ dilated by 25 px. All recorded in `<out>/run.json`.
 
 ## First results (2026-12-23)
 
-One-shot on the 84 CADSketchNet sketches, technical-drawing prompt, strokes as drawn: 320 s on one RTX
-3090; ink recall 0.871, precision 0.156. It keeps the overall outline but invents machinery that was
-never drawn (a plain plate becomes a fan panel), adds grey backgrounds and guide lines, and changes the
-proportions of what was drawn. Fairness check queued: strokes redrawn solid black 3 px
-(`--ink-width 3`, like DoodleAssist's editor) and its own style-only prompt with stronger control.
+About 5 minutes per run of 84 sketches on one RTX 3090.
+
+| Run (84 CADSketchNet sketches, 2 samples each) | Recall | Precision | Recall (centrelines) | Precision (centrelines) |
+|---|---|---|---|---|
+| Strokes as drawn, technical-drawing prompt | 0.871 | 0.156 | 0.765 | 0.176 |
+| Strokes solid black 3 px | 0.901 | 0.395 | 0.818 | 0.342 |
+| + style-only prompt, control 1.2 | 0.944 | 0.421 | 0.862 | 0.379 |
+
+Recall = share of drawn ink within 4 px of generated ink; precision = share of generated ink within
+4 px of drawn ink; centrelines = both thinned to 1 px first, so bolder lines don't count as invented.
+**Even in the fairest setting, about 60% of what it draws is not near anything drawn.** By eye: with
+faint strokes it invents whole machinery (a plain plate becomes a fan panel); with solid strokes it
+follows the outline but draws every edge as two or three parallel lines, adds hatching, grey fills
+and backgrounds and extra rings around bores, and does not straighten or regularize anything (wobbly
+lines stay wobbly, skew is kept). It restyles a sketch; it doesn't make it more precise.
+
+Score with `score_doodleassist.py oneshot <out> [--thin]`.
 
 ## What to look at
 

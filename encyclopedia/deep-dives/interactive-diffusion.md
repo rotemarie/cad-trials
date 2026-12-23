@@ -39,14 +39,32 @@ Zhan, Li, et al. (Zhejiang University, Alibaba). [arXiv 2504.08259](https://arxi
 - **Model:** SDXL fine-tuned to generate sketches as **unsigned distance fields** (training on raw
   binary sketches gave "chaotic" results) — the same representation idea as Deep Sketch Vectorization.
 
-## Running it on engineering sketches (planned 2026-12-23)
+## Running it on engineering sketches (2026-12-23)
 
 Code, weights and base model are all public, so we run it ourselves rather than argue from its
 paper: `cad-trials/experiments/doodleassist/` (runner, edit-pair maker, scorer) and
 `cad-trials/envs/doodleassist.md`. Questions: does it keep drawn lines where they are, straighten and
 close them, or invent details (one-shot, 84 real sketches)? In an edit session, is everything outside
 the edited region untouched, and does a newly drawn hole land on its exact geometry (30 pairs with
-ground truth)? Results go here.
+ground truth)?
+
+**One-shot results.**
+
+| Run (84 CADSketchNet sketches, 2 samples each) | Recall | Precision | Recall (centrelines) | Precision (centrelines) |
+|---|---|---|---|---|
+| Strokes as drawn, technical-drawing prompt | 0.871 | 0.156 | 0.765 | 0.176 |
+| Strokes solid black 3 px | 0.901 | 0.395 | 0.818 | 0.342 |
+| + style-only prompt, control 1.2 | 0.944 | 0.421 | 0.862 | 0.379 |
+
+Recall = share of drawn ink within 4 px of generated ink; precision = share of generated ink within
+4 px of drawn ink; centrelines = both thinned to 1 px first, so bolder lines don't count as invented.
+**Even in the fairest setting, about 60% of what it draws is not near anything drawn.** By eye: with
+faint strokes it invents whole machinery (a plain plate becomes a fan panel); with solid strokes it
+follows the outline but draws every edge as two or three parallel lines, adds hatching, grey fills
+and backgrounds and extra rings around bores, and does not straighten or regularize anything (wobbly
+lines stay wobbly, skew is kept). It restyles a sketch; it doesn't make it more precise.
+
+Edit sessions: pending.
 
 ## The pattern, and why it pointed us to C
 

@@ -6,6 +6,7 @@
 oneshot (per sample, vs <name>_input.png):
   recall    share of drawn ink within TOL px of generated ink (lines kept)
   precision share of generated ink within TOL px of drawn ink (nothing invented)
+  --thin     compare 1 px centrelines instead of all ink (so bolder lines aren't counted as invented)
 edit (per sample):
   changed_outside  share of pixels outside the regenerated region whose gray level changed by > 64
                    between step 1 and step 2 (0 = untouched, as DoodleAssist intends)
@@ -32,6 +33,28 @@ def ink(path_or_img, thr=128):
     return a < thr
 
 
+def thin(mask):
+    """Zhang-Suen thinning to 1 px centrelines, so line weight doesn't count as invented ink."""
+    m = mask.astype(np.uint8).copy()
+    while True:
+        changed = False
+        for step in (0, 1):
+            p = np.pad(m, 1)
+            n = [p[:-2, 1:-1], p[:-2, 2:], p[1:-1, 2:], p[2:, 2:], p[2:, 1:-1], p[2:, :-2], p[1:-1, :-2], p[:-2, :-2]]
+            b = sum(n)
+            a = sum((n[k] == 0) & (n[(k + 1) % 8] == 1) for k in range(8))
+            if step == 0:
+                c = (n[0] * n[2] * n[4] == 0) & (n[2] * n[4] * n[6] == 0)
+            else:
+                c = (n[0] * n[2] * n[6] == 0) & (n[0] * n[4] * n[6] == 0)
+            kill = (m == 1) & (b >= 2) & (b <= 6) & (a == 1) & c
+            if kill.any():
+                m[kill] = 0
+                changed = True
+        if not changed:
+            return m.astype(bool)
+
+
 def dist_to(mask):
     """Distance (px) from every pixel to the nearest True pixel of mask."""
     if not mask.any():
@@ -56,13 +79,14 @@ def true_feature_pixels(pair_json, shape):
     return pts[keep]
 
 
-def score_oneshot(out: Path):
+def score_oneshot(out: Path, thinned=False):
     rows = []
     for inp in sorted(out.glob("*_input.png")):
         name = inp.stem[:-6]
         drawn = ink(inp)
+        drawn = thin(drawn) if thinned else drawn
         for g in sorted(out.glob(f"{name}_s*.png")):
-            gen = ink(g)
+            gen = thin(ink(g)) if thinned else ink(g)
             rows.append({"name": name, "sample": g.stem.split("_")[-1],
                          "recall": share_within(drawn, gen), "precision": share_within(gen, drawn)})
     return rows
@@ -93,13 +117,14 @@ def main():
     ap.add_argument("mode", choices=["oneshot", "edit"])
     ap.add_argument("out")
     ap.add_argument("pairs", nargs="?")
+    ap.add_argument("--thin", action="store_true", help="oneshot: compare 1 px centrelines")
     a = ap.parse_args()
     out = Path(a.out)
-    rows = score_oneshot(out) if a.mode == "oneshot" else score_edit(out, Path(a.pairs))
+    rows = score_oneshot(out, a.thin) if a.mode == "oneshot" else score_edit(out, Path(a.pairs))
     if not rows:
         print("nothing to score")
         return
-    with open(out / f"scores_{a.mode}.csv", "w", newline="") as f:
+    with open(out / f"scores_{a.mode}{'_thin' if a.thin else ''}.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()
         w.writerows(rows)
